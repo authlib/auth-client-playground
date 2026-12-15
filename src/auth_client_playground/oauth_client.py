@@ -1,11 +1,17 @@
 """Authlib client classes used by the playground."""
 
+from authlib.common.encoding import to_bytes
 from authlib.common.urls import url_decode
 from authlib.integrations.flask_client import FlaskOAuth2App
 from authlib.integrations.flask_client import OAuth
 from authlib.integrations.requests_client import OAuth2Session
+from joserfc import jws
+from joserfc import jwt
+from joserfc.errors import InvalidKeyIdError
 from joserfc.errors import JoseError
 from joserfc.jwk import JWKRegistry
+from joserfc.jwk import KeySet
+from joserfc.jws import JWSRegistry
 
 
 class TokenSession(OAuth2Session):
@@ -39,8 +45,44 @@ def importable(key):
     return True
 
 
+def only_signing_key(key_set, algorithm):
+    """Return the only key of ``key_set`` that can verify a JWS of ``algorithm``."""
+    key_types = KeySet.algorithm_keys.get(algorithm) or []
+    keys = [
+        key
+        for key in key_set.keys
+        if key.key_type in key_types
+        and key.get("alg") in (None, algorithm)
+        and key.get("use") in (None, "sig")
+    ]
+    if len(keys) != 1:
+        raise InvalidKeyIdError("No key for kid: 'None'")
+    return keys[0]
+
+
 class PlaygroundOAuth2App(FlaskOAuth2App):
     client_cls = TokenSession
+
+    def _decode_jwt(self, value, metadata, algorithms):
+        """Use the only key that fits the algorithm when the JWT has no kid.
+
+        Per OIDC Core §10.1, a kid is only needed when several keys can be
+        used. joserfc only finds the key when the JWK set has a single key
+        (joserfc issue #116).
+        """
+        try:
+            return super()._decode_jwt(value, metadata, algorithms)
+        except InvalidKeyIdError:
+            if "kid" in jws.extract_compact(to_bytes(value)).protected:
+                raise
+
+        key_set = KeySet.import_key_set(self.fetch_jwk_set())
+        registry = JWSRegistry(algorithms=algorithms, strict_check_header=False)
+        return jwt.decode(
+            value,
+            key=lambda token: only_signing_key(key_set, token.headers()["alg"]),
+            registry=registry,
+        )
 
     def fetch_jwk_set(self, force=False):
         """Drop the provider keys that joserfc cannot import.

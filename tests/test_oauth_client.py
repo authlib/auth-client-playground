@@ -2,8 +2,11 @@ from unittest.mock import patch
 
 import pytest
 from authlib.integrations.flask_client import FlaskOAuth2App
+from joserfc import jwt
+from joserfc.errors import InvalidKeyIdError
 from joserfc.jwk import ECKey
 from joserfc.jwk import KeySet
+from joserfc.jwk import RSAKey
 
 from auth_client_playground.oauth_client import PlaygroundOAuth2App
 
@@ -31,3 +34,43 @@ def test_the_keys_joserfc_cannot_import_are_dropped():
 def test_a_malformed_jwk_set_is_left_unchanged(jwk_set):
     """Test the JWK set is returned as is when it has no list of keys."""
     assert fetch_jwk_set(jwk_set) == jwk_set
+
+
+def decode_jwt(token, jwk_set):
+    """Decode ``token`` with the playground client and the provider ``jwk_set``."""
+    client = PlaygroundOAuth2App(None, name="test")
+    with patch.object(FlaskOAuth2App, "fetch_jwk_set", return_value=jwk_set):
+        return client._decode_jwt(token, {}, ["RS256"])
+
+
+def test_a_jwt_without_kid_uses_the_only_key_that_fits():
+    """Test the only key that fits the algorithm verifies a JWT without kid."""
+    key = RSAKey.generate_key(2048)
+    token = jwt.encode({"alg": "RS256"}, {"sub": "user"}, key)
+    public = key.as_dict(private=False)
+    other_alg = RSAKey.generate_key(2048).as_dict(private=False, alg="RS384")
+    other_type = ECKey.generate_key("P-256").as_dict(private=False)
+    jwk_set = {"keys": [public, other_alg, other_type]}
+
+    assert decode_jwt(token, jwk_set).claims == {"sub": "user"}
+
+
+def test_a_jwt_without_kid_is_refused_when_several_keys_fit():
+    """Test a JWT without kid is refused when several keys fit the algorithm."""
+    key = RSAKey.generate_key(2048)
+    token = jwt.encode({"alg": "RS256"}, {"sub": "user"}, key)
+    other = RSAKey.generate_key(2048).as_dict(private=False)
+    jwk_set = {"keys": [key.as_dict(private=False), other]}
+
+    with pytest.raises(InvalidKeyIdError):
+        decode_jwt(token, jwk_set)
+
+
+def test_a_jwt_with_an_unknown_kid_is_refused():
+    """Test a JWT whose kid is not in the JWK set is refused."""
+    key = RSAKey.generate_key(2048)
+    token = jwt.encode({"alg": "RS256", "kid": "unknown"}, {"sub": "user"}, key)
+    jwk_set = {"keys": [key.as_dict(private=False, kid="known")]}
+
+    with pytest.raises(InvalidKeyIdError):
+        decode_jwt(token, jwk_set)
