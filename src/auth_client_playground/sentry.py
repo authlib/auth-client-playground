@@ -42,4 +42,7 @@ def setup_sentry():
     sentry_sdk.init(
         release=os.environ.get("SENTRY_RELEASE") or f"auth-client-playground@{version}",
         data_collection=DATA_COLLECTION,
+        # Without it, the SDK adds sentry-trace and baggage headers to the
+        # requests sent to the provider, even when tracing is off.
+        trace_propagation_targets=[],
     )

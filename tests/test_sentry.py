@@ -1,7 +1,11 @@
 import importlib
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler
+from http.server import HTTPServer
 
 import pytest
+import requests
 import sentry_sdk
 
 from auth_client_playground import create_app
@@ -39,6 +43,42 @@ def test_sentry_is_on_with_a_dsn(monkeypatch, sentry_client):
     assert collection["http_bodies"] == []
     assert collection["url_query_params"] == {"mode": "off"}
     assert collection["stack_frame_variables"] is False
+
+
+@pytest.fixture
+def header_server():
+    """Run an HTTP server, and give its URL and the headers it receives."""
+    received = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            received.extend(name.lower() for name in self.headers)
+            self.send_response(204)
+            self.end_headers()
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}/", received
+    server.shutdown()
+    thread.join()
+    server.server_close()
+
+
+def test_sentry_adds_no_header_to_the_requests(
+    monkeypatch, sentry_client, header_server
+):
+    """The requests to the provider do not carry the Sentry trace headers."""
+    url, received = header_server
+    monkeypatch.setenv("SENTRY_DSN", "https://key@sentry.invalid/1")
+    create_app()
+
+    requests.get(url, timeout=5)
+
+    assert sentry_client().is_active()
+    assert "user-agent" in received
+    assert "sentry-trace" not in received
+    assert "baggage" not in received
 
 
 def test_sentry_release_from_the_environment(monkeypatch, sentry_client):
