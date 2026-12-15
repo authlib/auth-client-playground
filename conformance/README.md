@@ -128,7 +128,10 @@ Without containers, the script exits with 1.
 The containers stay after a run with `--plan`, so `--keep` is refused with it.
 A published plan cannot change, and the driver refuses it.
 
-The driver finds the plan of the bench by the `description` of the plan configuration, which is the plan name, such as `basic`.
+The plan can also come from the suite web interface.
+The driver finds the plan of the bench by its suite plan name and its variant.
+For example, a basic certification plan with a dynamic client is `basic-dynamic`.
+A plan with a static client must use the client of the bench, in `STATIC_CLIENT` of `driver.py`.
 
 ## Run against a remote suite
 

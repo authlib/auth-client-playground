@@ -395,12 +395,12 @@ def report(records, expected):
     return not unexpected and not unused
 
 
-def run_modules(suite, name, plan_id, entries, results, wait):
+def run_modules(suite, name, plan, plan_id, entries, results, wait):
     """Run the modules of ``entries`` in a plan, and return their records."""
     records = []
     with (results / f"{name}.jsonl").open("a") as log:
         for entry in entries:
-            record = run_module(suite, PLANS[name], plan_id, entry, wait)
+            record = run_module(suite, plan, plan_id, entry, wait)
             records.append(record)
             log.write(json.dumps(record) + "\n")
             print(f"{module_label(record):70} {record['result']}", flush=True)
@@ -421,7 +421,9 @@ def run_plan(suite, name, results, wait):
         config["client"] = STATIC_CLIENT
     created = suite.create_plan(plan["plan"], plan["variant"], config)
     print(f"== {name}: {SUITE}plan-detail.html?plan={created['id']}", flush=True)
-    records = run_modules(suite, name, created["id"], created["modules"], results, wait)
+    records = run_modules(
+        suite, name, plan, created["id"], created["modules"], results, wait
+    )
     suite.export(created["id"], results / f"{name}.zip")
     return report(records, expected_results(name))
 
@@ -452,34 +454,33 @@ def resume_plan(suite, plan_id, modules, results, wait):
         if exc.response.status_code != 404:
             raise
         raise SystemExit(f"The suite has no plan {plan_id}.") from exc
-    name = (created.get("config") or {}).get("description")
-    if name not in PLANS:
-        raise SystemExit(f"The plan {plan_id} was not made by this script.")
     if created.get("immutable"):
         raise SystemExit(f"The plan {plan_id} is published and cannot change.")
+    entries = created["modules"]
+    name = bench_plan(created, plan_id)
+    client = (created.get("config") or {}).get("client") or {}
+    if PLANS[name]["client"] == "static" and any(
+        client.get(key) != value for key, value in STATIC_CLIENT.items()
+    ):
+        raise SystemExit(f"The plan {plan_id} does not use the client of the bench.")
+    plan = {**PLANS[name], "variant": created.get("variant") or {}}
     print(f"== {name}: {SUITE}plan-detail.html?plan={plan_id}", flush=True)
 
-    entries = created["modules"]
-    records = [last_record(suite, PLANS[name], entry) for entry in entries]
+    records = [last_record(suite, plan, entry) for entry in entries]
     expected = expected_results(name)
     if modules:
         filters = [parse_module(module) for module in modules]
         unknown = [
             module
             for module, (module_name, variant) in zip(modules, filters, strict=True)
-            if not any(
-                selected(PLANS[name], entry, module_name, variant) for entry in entries
-            )
+            if not any(selected(plan, entry, module_name, variant) for entry in entries)
         ]
         if unknown:
             raise SystemExit(f"No module of the plan {plan_id} matches {unknown}.")
         chosen = [
             index
             for index, entry in enumerate(entries)
-            if any(
-                selected(PLANS[name], entry, *module_filter)
-                for module_filter in filters
-            )
+            if any(selected(plan, entry, *module_filter) for module_filter in filters)
         ]
     else:
         chosen = [
@@ -489,7 +490,7 @@ def resume_plan(suite, plan_id, modules, results, wait):
         ]
 
     reruns = run_modules(
-        suite, name, plan_id, [entries[index] for index in chosen], results, wait
+        suite, name, plan, plan_id, [entries[index] for index in chosen], results, wait
     )
     for index, record in zip(chosen, reruns, strict=True):
         records[index] = record
@@ -497,9 +498,32 @@ def resume_plan(suite, plan_id, modules, results, wait):
     return report(records, expected)
 
 
+def bench_plan(created, plan_id):
+    """Return the name of the bench plan that a suite plan runs.
+
+    The suite plan must have the plan name of the bench plan. Each of its
+    modules must have the values of the bench plan variant.
+    """
+    entries = created["modules"]
+    names = [
+        name
+        for name, plan in PLANS.items()
+        if plan["plan"] == created.get("planName")
+        and all(
+            selected(created, entry, entry["testModule"], plan["variant"])
+            for entry in entries
+        )
+    ]
+    if len(names) != 1:
+        raise SystemExit(
+            f"The plan {plan_id} matches no plan of the bench, or several: {names}."
+        )
+    return names[0]
+
+
 def variant_of(plan, entry):
     """Return the variant of a module: the one of the plan, then its own values."""
-    return {**plan["variant"], **(entry.get("variant") or {})}
+    return {**(plan.get("variant") or {}), **(entry.get("variant") or {})}
 
 
 def selected(plan, entry, name, variant):
