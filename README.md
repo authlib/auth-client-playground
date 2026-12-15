@@ -105,9 +105,11 @@ The Docker image already has the extra.
 `SENTRY_RELEASE` sets the release, `auth-client-playground@<version>` by default.
 The application does not start when `SENTRY_DSN` is set but the extra is missing.
 
+Only the errors are sent, without traces, logs or sessions.
 The playground handles secrets, such as client secrets, codes and tokens.
-So the reports never contain request bodies, query strings, cookies, user data or the variables of the stack frames.
+So the reports leave out the request bodies, the query strings, the cookies, the user data and the variables of the stack frames.
 They only keep a few request headers, such as `User-Agent`.
+The message of an exception is sent as it is, and it can quote a value of the request.
 
 ### Running behind a reverse proxy
 

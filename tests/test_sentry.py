@@ -7,6 +7,8 @@ from http.server import HTTPServer
 import pytest
 import requests
 import sentry_sdk
+from flask import request
+from sentry_sdk.transport import Transport
 
 from auth_client_playground import create_app
 from auth_client_playground import sentry
@@ -43,6 +45,65 @@ def test_sentry_is_on_with_a_dsn(monkeypatch, sentry_client):
     assert collection["http_bodies"] == []
     assert collection["url_query_params"] == {"mode": "off"}
     assert collection["stack_frame_variables"] is False
+
+
+def crash():
+    """Raise an error with a secret in a local variable."""
+    code_verifier = request.form["code_verifier"]
+    raise RuntimeError(f"length: {len(code_verifier)}")
+
+
+class MemoryTransport(Transport):
+    """Keep what is sent to Sentry."""
+
+    def __init__(self):
+        super().__init__()
+        self.items = []
+
+    def capture_envelope(self, envelope):
+        self.items.extend(envelope.items)
+
+
+@pytest.fixture
+def reporting_app(monkeypatch, sentry_client):
+    """Return an application that reports to a memory transport, and this transport."""
+    monkeypatch.setenv("SENTRY_DSN", "https://key@sentry.invalid/1")
+    app = create_app()
+    transport = MemoryTransport()
+    sentry_client().transport = transport
+    return app, transport
+
+
+def test_sentry_only_gets_the_errors(reporting_app):
+    """A request without error sends nothing, even with a sentry-trace header."""
+    app, transport = reporting_app
+    trace = "0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-1"
+
+    app.test_client().get("/", headers={"sentry-trace": trace})
+    sentry_sdk.flush()
+
+    assert transport.items == []
+
+
+def test_sentry_reports_do_not_contain_the_request_secrets(reporting_app):
+    """An error is sent without the body, query, cookies, headers and variables."""
+    app, transport = reporting_app
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    app.add_url_rule("/crash", view_func=crash, methods=["POST"])
+    client = app.test_client()
+    client.set_cookie("some_cookie", "hidden-cookie")
+    client.post(
+        "/crash?code=hidden-query",
+        data={"code_verifier": "hidden-body"},
+        headers={"Referer": "https://client.test/?code=hidden-referer"},
+    )
+    sentry_sdk.flush()
+
+    (item,) = transport.items
+    assert item.type == "event"
+    report = item.get_bytes().decode()
+    assert "length: 11" in report
+    assert "hidden" not in report
 
 
 @pytest.fixture

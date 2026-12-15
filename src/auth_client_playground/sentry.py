@@ -45,4 +45,8 @@ def setup_sentry():
         # Without it, the SDK adds sentry-trace and baggage headers to the
         # requests sent to the provider, even when tracing is off.
         trace_propagation_targets=[],
+        # Only the errors are sent. Without a sampler, a visitor could turn
+        # tracing on with a sentry-trace header.
+        traces_sampler=lambda context: 0,
+        auto_session_tracking=False,
     )
