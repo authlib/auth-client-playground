@@ -4,6 +4,8 @@ from authlib.common.urls import url_decode
 from authlib.integrations.flask_client import FlaskOAuth2App
 from authlib.integrations.flask_client import OAuth
 from authlib.integrations.requests_client import OAuth2Session
+from joserfc.errors import JoseError
+from joserfc.jwk import JWKRegistry
 
 
 class TokenSession(OAuth2Session):
@@ -28,8 +30,28 @@ class TokenSession(OAuth2Session):
         return self.parse_response_token(resp)
 
 
+def importable(key):
+    """Tell whether joserfc can import a JWK."""
+    try:
+        JWKRegistry.import_key(key)
+    except (JoseError, KeyError, ValueError, TypeError):
+        return False
+    return True
+
+
 class PlaygroundOAuth2App(FlaskOAuth2App):
     client_cls = TokenSession
+
+    def fetch_jwk_set(self, force=False):
+        """Drop the provider keys that joserfc cannot import.
+
+        Per RFC 7517 §5, a client should ignore them. joserfc rejects the whole
+        set instead (joserfc issue #117, pull request #124).
+        """
+        jwk_set = super().fetch_jwk_set(force=force)
+        if not isinstance(jwk_set, dict) or not isinstance(jwk_set.get("keys"), list):
+            return jwk_set
+        return {**jwk_set, "keys": [key for key in jwk_set["keys"] if importable(key)]}
 
 
 class PlaygroundOAuth(OAuth):
