@@ -37,6 +37,7 @@ from auth_client_playground.i18n import setup_i18n
 from auth_client_playground.oauth import bp as oauth_bp
 from auth_client_playground.oauth import clear_user_session
 from auth_client_playground.oauth_client import PlaygroundOAuth
+from auth_client_playground.sentry import setup_sentry
 from auth_client_playground.session import ServerConfig
 from auth_client_playground.session import server_metadata
 from auth_client_playground.steps import setup_steps
@@ -223,6 +224,7 @@ def is_proxy_fix_enabled():
 
 def create_app():
     """Create and configure the Flask application."""
+    setup_sentry()
     app = Flask(__name__)
 
     app.config["SECRET_KEY"] = os.environ.get(

@@ -24,6 +24,12 @@ def pytest_configure(config):
     cmd.run()
 
 
+@pytest.fixture(autouse=True)
+def no_sentry(monkeypatch):
+    """Never report the errors of the tests to Sentry."""
+    monkeypatch.delenv("SENTRY_DSN", raising=False)
+
+
 @pytest.fixture
 def iam_client(iam_server):
     """Create an OAuth client for testing."""

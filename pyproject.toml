@@ -31,6 +31,9 @@ dependencies = [
 granian = [
     "granian>=2.8.8",
 ]
+sentry = [
+    "sentry-sdk[flask]>=3.1.0",
+]
 
 [project.urls]
 repository = "https://github.com/authlib/auth-client-playground"
@@ -54,6 +57,7 @@ dev = [
     "flask-webtest>=0.1.6",
     "rust-just>=1.59.0",
     "pytest-xdist>=3.9.0",
+    "sentry-sdk[flask]>=3.1.0",
 ]
 
 release = [

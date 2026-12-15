@@ -90,6 +90,25 @@ A JWK key with an `alg` only signs with that algorithm. Otherwise, the playgroun
 
 The playground serves the public key at `/jwks/<thumbprint>.json`, so that the provider can download it.
 
+### Reporting errors to Sentry
+
+The playground can report its errors to [Sentry](https://sentry.io).
+Install the `sentry` extra, then set the DSN of the Sentry project:
+
+```bash
+pip install "auth-client-playground[sentry]"
+export SENTRY_DSN="https://<key>@<host>/<project>"
+```
+
+The Docker image already has the extra.
+`SENTRY_ENVIRONMENT` sets the environment, `production` by default.
+`SENTRY_RELEASE` sets the release, `auth-client-playground@<version>` by default.
+The application does not start when `SENTRY_DSN` is set but the extra is missing.
+
+The playground handles secrets, such as client secrets, codes and tokens.
+So the reports never contain request bodies, query strings, cookies, user data or the variables of the stack frames.
+They only keep a few request headers, such as `User-Agent`.
+
 ### Running behind a reverse proxy
 
 If the application runs behind a reverse proxy or a load balancer, enable the proxy support:
