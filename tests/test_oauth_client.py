@@ -1,3 +1,4 @@
+import base64
 from unittest.mock import patch
 
 import pytest
@@ -9,6 +10,7 @@ from joserfc.jwk import KeySet
 from joserfc.jwk import RSAKey
 
 from auth_client_playground.oauth_client import PlaygroundOAuth2App
+from auth_client_playground.oauth_client import TokenSession
 
 
 def fetch_jwk_set(jwk_set):
@@ -34,6 +36,16 @@ def test_the_keys_joserfc_cannot_import_are_dropped():
 def test_a_malformed_jwk_set_is_left_unchanged(jwk_set):
     """Test the JWK set is returned as is when it has no list of keys."""
     assert fetch_jwk_set(jwk_set) == jwk_set
+
+
+def test_the_basic_credentials_are_percent_encoded():
+    """Test the client ID and secret are percent-encoded in the Basic header."""
+    session = TokenSession("client:id", "secret%:+ ")
+    _uri, headers, _body = session.client_auth("client_secret_basic").prepare(
+        "POST", "https://provider.test/token", {}, ""
+    )
+    encoded = headers["Authorization"].removeprefix("Basic ")
+    assert base64.b64decode(encoded) == b"client%3Aid:secret%25%3A%2B%20"
 
 
 def decode_jwt(token, jwk_set):
