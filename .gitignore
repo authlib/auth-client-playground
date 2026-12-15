@@ -11,3 +11,5 @@ build
 _build
 dist
 node_modules
+conformance/tls/
+conformance/results/

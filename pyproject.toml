@@ -39,6 +39,10 @@ repository = "https://github.com/authlib/auth-client-playground"
 auth-client-playground = "auth_client_playground.cli:run"
 
 [dependency-groups]
+conformance = [
+    "beautifulsoup4>=4.14.3",
+    "requests>=2.32.5",
+]
 dev = [
     "prek>=0.2.11",
     "pytest>=8.4.2",
@@ -48,6 +52,7 @@ dev = [
     "beautifulsoup4>=4.14.2",
     "webtest>=3.0.7",
     "flask-webtest>=0.1.6",
+    "rust-just>=1.59.0",
 ]
 
 release = [

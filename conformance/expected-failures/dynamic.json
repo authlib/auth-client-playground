@@ -1,0 +1,37 @@
+[
+  {
+    "module": "oidcc-client-test-discovery-jwks-uri-keys",
+    "result": "INTERRUPTED",
+    "comment": "Authlib cannot send request objects (Authlib issue #1045). The plan requires a request_uri in every authorization request."
+  },
+  {
+    "module": "oidcc-client-test-idtoken-sig-none",
+    "result": "INTERRUPTED",
+    "comment": "Authlib cannot send request objects (Authlib issue #1045). The plan requires a request_uri in every authorization request."
+  },
+  {
+    "module": "oidcc-client-test-signing-key-rotation-just-before-signing",
+    "result": "INTERRUPTED",
+    "comment": "Authlib cannot send request objects (Authlib issue #1045). The plan requires a request_uri in every authorization request."
+  },
+  {
+    "module": "oidcc-client-test-signing-key-rotation",
+    "result": "INTERRUPTED",
+    "comment": "Authlib cannot send request objects (Authlib issue #1045). The plan requires a request_uri in every authorization request."
+  },
+  {
+    "module": "oidcc-client-test-userinfo-signed",
+    "result": "INTERRUPTED",
+    "comment": "Authlib cannot send request objects (Authlib issue #1045). The plan requires a request_uri in every authorization request."
+  },
+  {
+    "module": "oidcc-client-test-request-uri-signed-rs256",
+    "result": "INTERRUPTED",
+    "comment": "Authlib cannot send request objects (Authlib issue #1045). The client registers no request_object_signing_alg, and the suite refuses the registration."
+  },
+  {
+    "module": "oidcc-client-test-request-uri-signed-none",
+    "result": "INTERRUPTED",
+    "comment": "Authlib cannot send request objects (Authlib issue #1045). The client registers no request_object_signing_alg, and the suite refuses the registration."
+  }
+]

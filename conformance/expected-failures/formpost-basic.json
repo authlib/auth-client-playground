@@ -1,0 +1,7 @@
+[
+  {
+    "module": "oidcc-client-test-idtoken-sig-none",
+    "result": "SKIPPED",
+    "comment": "The playground rejects an unsigned ID token, so it does not call the UserInfo endpoint. A client does not have to support alg none, and the suite skips the module."
+  }
+]
