@@ -11,8 +11,10 @@ from auth_client_playground import create_app
 from tests.fake_provider import METADATA
 
 
-@pytest.fixture(autouse=True, scope="session")
-def babel_catalogs():
+def pytest_configure(config):
+    """Compile the message catalogs once, before the xdist workers start."""
+    if hasattr(config, "workerinput"):
+        return  # pragma: no cover
     cmd = CompileCatalog()
     cmd.directory = (
         os.path.dirname(__file__) + "/../src/auth_client_playground/translations"

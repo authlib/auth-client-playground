@@ -81,6 +81,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-coverage" },
     { name = "pytest-iam" },
+    { name = "pytest-xdist" },
     { name = "rust-just" },
     { name = "tox-uv" },
     { name = "webtest" },
@@ -118,6 +119,7 @@ dev = [
     { name = "pytest", specifier = ">=8.4.2" },
     { name = "pytest-coverage", specifier = ">=0.0" },
     { name = "pytest-iam", specifier = ">=0.2.6" },
+    { name = "pytest-xdist", specifier = ">=3.9.0" },
     { name = "rust-just", specifier = ">=1.59.0" },
     { name = "tox-uv", specifier = ">=1.29.0" },
     { name = "webtest", specifier = ">=3.0.7" },
@@ -717,6 +719,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/91/82/eab853b2822803ff9b5b7b17ab8737524c8ed888b9070612cc4ebd821f86/dramatiq_eager_broker-0.3.0.tar.gz", hash = "sha256:c5f1491195df2299251275c1390f1c33fac26ba8aff9feec5496555441df9a02", size = 2891, upload-time = "2025-10-29T16:46:01.462Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1e/9c/bdfdeae6c63dfbdf6688784471ac3ecf7a6071d7e0600d4856a81f4e01f9/dramatiq_eager_broker-0.3.0-py3-none-any.whl", hash = "sha256:332cfee6d6b598ad322b0e768eb05a97c591e8c365a0d275ce64fad2bdfb4402", size = 3147, upload-time = "2025-10-29T16:46:00.677Z" },
+]
+
+[[package]]
+name = "execnet"
+version = "2.1.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/89/780e11f9588d9e7128a3f87788354c7946a9cbb1401ad38a48c4db9a4f07/execnet-2.1.2.tar.gz", hash = "sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd", size = 166622, upload-time = "2025-11-12T09:56:37.75Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ab/84/02fc1827e8cdded4aa65baef11296a9bbe595c474f0d6d758af082d849fd/execnet-2.1.2-py3-none-any.whl", hash = "sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec", size = 40708, upload-time = "2025-11-12T09:56:36.333Z" },
 ]
 
 [[package]]
@@ -1669,6 +1680,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a2/89/828ded454c9381e927c2c59ea07f105e9c7ee11d81d91c628b3f542bd72c/pytest_iam-0.4.0.tar.gz", hash = "sha256:c29afc03883606d7f7f40a8c68916162ec254b88619ac73da2971b513d6455a1", size = 11901, upload-time = "2026-10-28T16:08:03.88Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/24/db/684c734c598922402dbbf7f27f5144657a2313205bd7ebcbc646eecd2cef/pytest_iam-0.4.0-py3-none-any.whl", hash = "sha256:fbb821e55353c6e3cec10b509c9f9be05a212d4434b0c13c4e3fd8b741f108d2", size = 7761, upload-time = "2026-10-28T16:08:02.713Z" },
+]
+
+[[package]]
+name = "pytest-xdist"
+version = "3.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "execnet" },
+    { name = "pluggy" },
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c4/b3/4ffa3bf16345aa32a161d0cc68de837fb9a01824e37d855d6bedbe5ee57c/pytest_xdist-3.9.0.tar.gz", hash = "sha256:be6fc4abb8221993f209b7b10ff02a00c98c42b14cf891b917bd56910ac2d1c8", size = 95780, upload-time = "2026-12-11T10:54:03.92Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/65/9e/9993bf7c539a34201a31328348358bab41816f938a448eb59f25b31a2f73/pytest_xdist-3.9.0-py3-none-any.whl", hash = "sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186", size = 48406, upload-time = "2026-12-11T10:54:02.553Z" },
 ]
 
 [[package]]

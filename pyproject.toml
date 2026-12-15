@@ -53,6 +53,7 @@ dev = [
     "webtest>=3.0.7",
     "flask-webtest>=0.1.6",
     "rust-just>=1.59.0",
+    "pytest-xdist>=3.9.0",
 ]
 
 release = [
