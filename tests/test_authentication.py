@@ -464,7 +464,7 @@ def test_refresh_reads_the_new_id_token(iam_server, iam_client, user, testapp):
     """Test the claims shown are those of the ID token of the refresh response."""
     form, token = sign_in_and_get_refresh_form(iam_server, iam_client, user, testapp)
     with testapp.session_transaction() as sess:
-        sess["user"] = {"sub": "old"}
+        sess["user"] = {"sub": user.user_name, "old_claim": True}
 
     with refresh_response(token):
         res = form.submit("refresh").maybe_follow()
@@ -473,6 +473,28 @@ def test_refresh_reads_the_new_id_token(iam_server, iam_client, user, testapp):
     assert "The ID token is not valid" not in res.text
     with testapp.session_transaction() as sess:
         assert sess["user"]["sub"] == user.user_name
+        assert "old_claim" not in sess["user"]
+
+
+def test_refresh_rejects_an_id_token_for_another_user(
+    iam_server, iam_client, user, testapp
+):
+    """Test a refreshed ID token with another sub is rejected (OIDC Core §12.2).
+
+    The previous tokens and user claims are kept.
+    """
+    form, token = sign_in_and_get_refresh_form(iam_server, iam_client, user, testapp)
+    with testapp.session_transaction() as sess:
+        sess["user"] = {"sub": "someone-else"}
+
+    with refresh_response(token):
+        res = form.submit("refresh").maybe_follow()
+
+    assert "Token successfully refreshed" not in res.text
+    assert "The ID token is for another user: its sub has changed." in res.text
+    with testapp.session_transaction() as sess:
+        assert sess["token_info"]["grant_type"] == "authorization_code"
+        assert sess["user"] == {"sub": "someone-else"}
 
 
 @pytest.mark.parametrize(

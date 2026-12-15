@@ -754,8 +754,7 @@ def read_id_token(token):
     ``None`` if the token has no ID token.
     No nonce is checked. The direct grant types send none, and neither does an
     authorization request without the openid scope. Per OIDC Core §12.2, a
-    refreshed ID token should have none, and Authlib does not compare it with
-    the original ID token.
+    refreshed ID token should have none.
     """
     try:
         return auth_client_playground.oauth.default.parse_id_token(
@@ -940,6 +939,11 @@ def refresh():
         return redirect(url_for("routes.tokens"))
 
     claims, reason = read_id_token(new_token)
+    user = session.get("user")
+    if not reason and claims and user and claims.get("sub") != user.get("sub"):
+        # Per OIDC Core §12.2, the sub must not change. Authlib does not check
+        # it (authlib issue #1044).
+        reason = _("The ID token is for another user: its sub has changed.")
     if reason:
         flash(
             _(
