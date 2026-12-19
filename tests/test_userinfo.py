@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 import requests
+from authlib.integrations.base_client import InvalidUserInfoError
 from joserfc.errors import InvalidClaimError
 
 from tests.fake_provider import server_session
@@ -151,9 +152,16 @@ def provider_response(status, body, headers=None):
     return response
 
 
+def invalid_signature():
+    """Return the error Authlib raises for a signed response it cannot validate."""
+    error = InvalidUserInfoError("invalid_claim", "Invalid claim: 'aud'")
+    error.__cause__ = InvalidClaimError("aud")
+    return error
+
+
 @pytest.mark.parametrize(
     "error",
-    [InvalidClaimError("aud"), RuntimeError('Missing "jwks_uri" in metadata')],
+    [invalid_signature(), RuntimeError('Missing "jwks_uri" in metadata')],
 )
 def test_userinfo_with_an_invalid_signed_response(
     iam_server, iam_client, user, testapp, error

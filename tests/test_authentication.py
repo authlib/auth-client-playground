@@ -5,8 +5,8 @@ from urllib.parse import urlsplit
 
 import pytest
 import requests
+from authlib.integrations.base_client import InvalidIDTokenError
 from authlib.integrations.base_client import OAuthError
-from joserfc.errors import InvalidClaimError
 
 from tests.fake_provider import server_session
 
@@ -82,7 +82,7 @@ def test_authorize_callback_rejects_an_invalid_id_token(
     res = iam_server.test_client.get(res.location)
     with patch(
         "auth_client_playground.oauth_client.PlaygroundOAuth2App.parse_id_token",
-        side_effect=InvalidClaimError("nonce"),
+        side_effect=InvalidIDTokenError("invalid_claim", "nonce"),
     ):
         res = test_client.get(res.location, follow_redirects=True)
 
@@ -500,7 +500,7 @@ def test_refresh_rejects_an_id_token_for_another_user(
 @pytest.mark.parametrize(
     "error, message",
     [
-        (InvalidClaimError("iss"), "The ID token is not valid:"),
+        (InvalidIDTokenError("invalid_claim", "iss"), "The ID token is not valid:"),
         (
             requests.ConnectionError("down"),
             "The signing keys of the provider could not be fetched:",

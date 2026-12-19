@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import requests
-from joserfc.errors import InvalidClaimError
+from authlib.integrations.base_client import InvalidIDTokenError
 
 from auth_client_playground.oauth import get_response_error
 from auth_client_playground.oauth import get_software_id
@@ -446,7 +446,9 @@ def test_authorize_callback_rejects_an_invalid_id_token_without_openid(testapp):
     with testapp.session_transaction() as sess:
         sess["token"] = {"access_token": "previous"}
 
-    res, _ = callback_without_openid(testapp, side_effect=InvalidClaimError("iss"))
+    res, _ = callback_without_openid(
+        testapp, side_effect=InvalidIDTokenError("invalid_claim", "iss")
+    )
 
     assert "The tokens are not kept. The ID token is not valid:" in res.text
     assert "You have been successfully logged in." not in res.text

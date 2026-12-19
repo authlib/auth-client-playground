@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import pytest
 import requests
+from authlib.integrations.base_client import InvalidIDTokenError
 from joserfc import jwt
-from joserfc.errors import InvalidClaimError
 from joserfc.errors import JoseError
 from joserfc.jwk import OctKey
 
@@ -249,7 +249,7 @@ def test_an_invalid_id_token_rejects_the_tokens(secret_client):
     """Test the tokens are not kept when the ID token is not valid."""
     with patch(
         "auth_client_playground.oauth_client.PlaygroundOAuth2App.parse_id_token",
-        side_effect=InvalidClaimError("iss"),
+        side_effect=InvalidIDTokenError("invalid_claim", "iss"),
     ):
         res, _fetch = request_tokens(
             secret_client, token={**TOKEN, "id_token": "i"}, subject="jane"

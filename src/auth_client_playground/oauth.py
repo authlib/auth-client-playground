@@ -7,6 +7,8 @@ from urllib.parse import urlencode
 import requests
 from authlib.common.errors import AuthlibBaseError
 from authlib.common.security import generate_token
+from authlib.integrations.base_client import InvalidIDTokenError
+from authlib.integrations.base_client import InvalidUserInfoError
 from authlib.integrations.base_client import OAuthError
 from authlib.oidc.core import UserInfo
 from flask import Blueprint
@@ -764,7 +766,7 @@ def read_id_token(token):
         return None, _(
             "The signing keys of the provider could not be fetched: {error}"
         ).format(error=exc)
-    except (JoseError, RuntimeError, ValueError, KeyError) as exc:
+    except (InvalidIDTokenError, RuntimeError, ValueError, KeyError) as exc:
         return None, _("The ID token is not valid: {error}").format(error=exc)
 
 
@@ -799,7 +801,7 @@ def authorize_callback():
         token = auth_client_playground.oauth.default.authorize_access_token(
             hooks=response_hooks(responses), **kwargs
         )
-    except JoseError as exc:
+    except InvalidIDTokenError as exc:
         flash(_("The ID token is not valid: {error}").format(error=exc), "error")
         return redirect(url_for("routes.grant_page", grant="authorization_code"))
     # RuntimeError and KeyError come from the ID token check, for instance a
@@ -1013,13 +1015,17 @@ def userinfo():
         claims = auth_client_playground.oauth.default.userinfo(
             token=bearer_token(), hooks=response_hooks(responses)
         )
+    except InvalidUserInfoError as exc:
+        error = exc.description
+        if exc.__cause__:
+            error = _("The signed response is not valid: {error}").format(error=exc)
     except AuthlibBaseError as exc:
         error = exc.description or exc.error
     except requests.JSONDecodeError:
         error = _("The response is not JSON.")
     except requests.RequestException as exc:
         error = get_response_error(exc) or www_authenticate(exc) or exc
-    except (JoseError, RuntimeError, KeyError) as exc:
+    except (RuntimeError, KeyError) as exc:
         error = _("The signed response is not valid: {error}").format(error=exc)
     except (TypeError, ValueError):
         error = _("The response is not a JSON object.")

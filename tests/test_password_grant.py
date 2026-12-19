@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import pytest
 import requests
-from joserfc.errors import InvalidClaimError
+from authlib.integrations.base_client import InvalidIDTokenError
 
 from tests.fake_provider import server_session
 
@@ -82,7 +82,7 @@ def test_password_grant_shows_a_wrong_password(
 @pytest.mark.parametrize(
     "error, message",
     [
-        (InvalidClaimError("iss"), "The ID token is not valid:"),
+        (InvalidIDTokenError("invalid_claim", "iss"), "The ID token is not valid:"),
         (
             requests.ConnectionError("Connection refused"),
             "The signing keys of the provider could not be fetched:",
