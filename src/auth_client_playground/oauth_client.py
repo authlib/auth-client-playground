@@ -1,8 +1,5 @@
 """Authlib client classes used by the playground."""
 
-import base64
-from urllib.parse import quote
-
 from authlib.common.encoding import to_bytes
 from authlib.common.urls import url_decode
 from authlib.integrations.flask_client import FlaskOAuth2App
@@ -17,31 +14,11 @@ from joserfc.jwk import KeySet
 from joserfc.jws import JWSRegistry
 
 
-def encode_client_secret_basic(client, method, uri, headers, body):
-    """Send the client ID and secret percent-encoded in the Basic header.
-
-    Per RFC 6749 §2.3.1, they are form-urlencoded before the Basic encoding.
-    Authlib sends them as they are (authlib issue #629). A space is sent as
-    %20 rather than +, as the servers that decode with unquote expect.
-    """
-    client_id = quote(client.client_id, safe="")
-    secret = quote(client.client_secret or "", safe="")
-    text = f"{client_id}:{secret}"
-    headers["Authorization"] = f"Basic {base64.b64encode(text.encode()).decode()}"
-    return uri, headers, body
-
-
 class TokenSession(OAuth2Session):
     """Send every value of a repeated token request parameter.
 
     Authlib keeps only the last one (authlib issue #524).
     """
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.register_client_auth_method(
-            ("client_secret_basic", encode_client_secret_basic)
-        )
 
     def _fetch_token(
         self, url, body="", headers=None, auth=None, method="POST", **kwargs
