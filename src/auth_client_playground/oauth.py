@@ -74,6 +74,9 @@ bp = Blueprint("oauth", __name__)
 # Authorization requests kept while waiting for their callback.
 MAX_PENDING_AUTHORIZATIONS = 5
 
+# The ID token claims of the sign-in, that refreshed ID tokens are compared with.
+LOGIN_CLAIMS = "login_claims"
+
 # Marks the authorization response the relay page posts again.
 RELAYED = "relayed"
 
@@ -133,7 +136,7 @@ def www_authenticate(exc: requests.RequestException) -> str | None:
 
 def forget_tokens():
     """Forget the user and the tokens."""
-    for key in ("user", "token", "token_info", "userinfo"):
+    for key in ("user", LOGIN_CLAIMS, "token", "token_info", "userinfo"):
         session.pop(key, None)
 
 
@@ -739,29 +742,40 @@ def jwt_bearer():
     return redirect(url_for("routes.tokens"))
 
 
+def sign_in(claims):
+    """Keep the claims of the ID token of a new sign-in.
+
+    Per OIDC Core §12.2, a refreshed ID token is compared with the ID token of
+    the sign-in, even after several refreshes.
+    """
+    session["user"] = claims
+    session[LOGIN_CLAIMS] = claims
+
+
 def sign_in_user(claims, subject):
     """Sign in the user of the ID token, or else say who the tokens are for.
 
     Without an ID token, the page does not show who the tokens are for.
     """
-    session["user"] = claims
+    sign_in(claims)
     if not claims and subject:
         flash(_("Tokens obtained for {subject}.").format(subject=subject), "info")
 
 
-def read_id_token(token):
+def read_id_token(token, original=None):
     """Return the claims of the ID token, and why it cannot be read.
 
     When the reason is ``None``, the token can be kept. The claims are then
     ``None`` if the token has no ID token.
     No nonce is checked. The direct grant types send none, and neither does an
     authorization request without the openid scope. Per OIDC Core §12.2, a
-    refreshed ID token should have none.
+    refreshed ID token is compared with the ``original`` claims instead.
     """
+    client = auth_client_playground.oauth.default
     try:
-        return auth_client_playground.oauth.default.parse_id_token(
-            token, nonce=None
-        ), None
+        if original:
+            return client.parse_refreshed_id_token(token, original), None
+        return client.parse_id_token(token, nonce=None), None
     except requests.RequestException as exc:
         return None, _(
             "The signing keys of the provider could not be fetched: {error}"
@@ -834,7 +848,7 @@ def authorize_callback():
             return redirect(url_for("routes.grant_page", grant="authorization_code"))
 
     session.pop("token", None)
-    session["user"] = claims
+    sign_in(claims)
     store_token(
         token,
         "authorization_code",
@@ -940,12 +954,9 @@ def refresh():
     if new_token is None:
         return redirect(url_for("routes.tokens"))
 
-    claims, reason = read_id_token(new_token)
-    user = session.get("user")
-    if not reason and claims and user and claims.get("sub") != user.get("sub"):
-        # Per OIDC Core §12.2, the sub must not change. Authlib does not check
-        # it (authlib issue #1044).
-        reason = _("The ID token is for another user: its sub has changed.")
+    # Sessions opened before the sign-in claims were kept only have the user.
+    original = session.get(LOGIN_CLAIMS) or session.get("user")
+    claims, reason = read_id_token(new_token, original=original)
     if reason:
         flash(
             _(
@@ -957,6 +968,7 @@ def refresh():
         return redirect(url_for("routes.tokens"))
 
     store_token(new_token, "refresh_token", requested_scope=original_scope)
+    session[LOGIN_CLAIMS] = original or claims
     if claims is not None:
         session["user"] = claims
     flash(_("Token successfully refreshed"), "success")

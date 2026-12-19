@@ -464,7 +464,7 @@ def test_refresh_reads_the_new_id_token(iam_server, iam_client, user, testapp):
     """Test the claims shown are those of the ID token of the refresh response."""
     form, token = sign_in_and_get_refresh_form(iam_server, iam_client, user, testapp)
     with testapp.session_transaction() as sess:
-        sess["user"] = {"sub": user.user_name, "old_claim": True}
+        sess["user"] = {**sess["user"], "old_claim": True}
 
     with refresh_response(token):
         res = form.submit("refresh").maybe_follow()
@@ -476,25 +476,76 @@ def test_refresh_reads_the_new_id_token(iam_server, iam_client, user, testapp):
         assert "old_claim" not in sess["user"]
 
 
+@pytest.mark.parametrize("key", ["login_claims", "user"])
 def test_refresh_rejects_an_id_token_for_another_user(
-    iam_server, iam_client, user, testapp
+    iam_server, iam_client, user, testapp, key
 ):
     """Test a refreshed ID token with another sub is rejected (OIDC Core §12.2).
 
-    The previous tokens and user claims are kept.
+    It is compared with the sign-in claims, or with the user claims when the
+    session has none. The previous tokens and user claims are kept.
     """
     form, token = sign_in_and_get_refresh_form(iam_server, iam_client, user, testapp)
     with testapp.session_transaction() as sess:
-        sess["user"] = {"sub": "someone-else"}
+        sess.pop("login_claims")
+        sess[key] = {**sess["user"], "sub": "someone-else"}
+        original = sess["user"]
 
     with refresh_response(token):
         res = form.submit("refresh").maybe_follow()
 
     assert "Token successfully refreshed" not in res.text
-    assert "The ID token is for another user: its sub has changed." in res.text
+    assert "The ID token is not valid: invalid_claim: Invalid claim: 'sub'" in (
+        html.unescape(res.text)
+    )
     with testapp.session_transaction() as sess:
         assert sess["token_info"]["grant_type"] == "authorization_code"
-        assert sess["user"] == {"sub": "someone-else"}
+        assert sess["user"] == original
+
+
+def test_refresh_compares_with_the_sign_in_claims(
+    iam_server, iam_client, user, testapp
+):
+    """Test each refreshed ID token is compared with the sign-in claims.
+
+    Per OIDC Core §12.2, the claims of a previous refresh are not used.
+    """
+    form, token = sign_in_and_get_refresh_form(iam_server, iam_client, user, testapp)
+    with testapp.session_transaction() as sess:
+        login = sess["user"]
+    refreshed = {"iss": login["iss"], "sub": login["sub"], "aud": login["aud"]}
+
+    with (
+        refresh_response(token),
+        patch(
+            "auth_client_playground.oauth_client.PlaygroundOAuth2App.parse_refreshed_id_token",
+            return_value=refreshed,
+        ) as parse,
+    ):
+        form.submit("refresh").maybe_follow()
+        res = testapp.get("/en/tokens").forms["refresh-form"].submit("refresh")
+
+    assert "Token successfully refreshed" in res.maybe_follow().text
+    assert [call.args[1] for call in parse.call_args_list] == [login, login]
+    with testapp.session_transaction() as sess:
+        assert sess["user"] == refreshed
+        assert sess["login_claims"] == login
+
+
+def test_refresh_keeps_the_first_id_token_without_sign_in_claims(
+    iam_server, iam_client, user, testapp
+):
+    """Test the first refreshed ID token is the reference when the sign-in had none."""
+    form, token = sign_in_and_get_refresh_form(iam_server, iam_client, user, testapp)
+    with testapp.session_transaction() as sess:
+        first = sess["user"]
+        sess["user"] = sess["login_claims"] = None
+
+    with refresh_response(token):
+        form.submit("refresh").maybe_follow()
+
+    with testapp.session_transaction() as sess:
+        assert sess["login_claims"]["sub"] == first["sub"]
 
 
 @pytest.mark.parametrize(
@@ -520,7 +571,7 @@ def test_refresh_with_an_invalid_id_token(
     with (
         refresh_response(new_token),
         patch(
-            "auth_client_playground.oauth_client.PlaygroundOAuth2App.parse_id_token",
+            "auth_client_playground.oauth_client.PlaygroundOAuth2App.parse_refreshed_id_token",
             side_effect=error,
         ),
     ):
