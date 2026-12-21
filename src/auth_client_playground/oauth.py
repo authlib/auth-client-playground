@@ -617,7 +617,10 @@ def http_message(
     if isinstance(body, bytes):
         body = body.decode(errors="replace")
     lines = [first_line] if first_line else []
-    lines += [f"{name}: {value}" for name, value in headers.items()]
+    lines += [
+        f"{name}: {value.decode(errors='replace') if isinstance(value, bytes) else value}"
+        for name, value in headers.items()
+    ]
     if body:
         lines += ["", body[:MAX_SHOWN_BODY]]
     return "\n".join(lines)

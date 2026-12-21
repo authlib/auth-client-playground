@@ -196,3 +196,10 @@ def test_a_body_sent_as_bytes_is_shown_as_text():
     message = http_message("POST https://test.example.com/register", {}, b'{"a": 1}')
 
     assert message == 'POST https://test.example.com/register\n\n{"a": 1}'
+
+
+def test_a_header_given_as_bytes_is_shown_as_text():
+    """Test a header value that requests holds as bytes is shown as text."""
+    message = http_message("GET https://test.example.com/", {"X-Test": b"value"}, None)
+
+    assert message == "GET https://test.example.com/\nX-Test: value"

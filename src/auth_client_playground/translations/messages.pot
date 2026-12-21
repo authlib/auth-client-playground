@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-21 16:44+0100\n"
+"POT-Creation-Date: 2026-12-21 17:06+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -106,10 +106,10 @@ msgstr ""
 #: src/auth_client_playground/endpoints.py:355
 #: src/auth_client_playground/oauth.py:189
 #: src/auth_client_playground/oauth.py:411
-#: src/auth_client_playground/oauth.py:692
-#: src/auth_client_playground/oauth.py:903
-#: src/auth_client_playground/oauth.py:979
-#: src/auth_client_playground/oauth.py:1046
+#: src/auth_client_playground/oauth.py:695
+#: src/auth_client_playground/oauth.py:906
+#: src/auth_client_playground/oauth.py:982
+#: src/auth_client_playground/oauth.py:1049
 msgid "Invalid request"
 msgstr ""
 
@@ -859,112 +859,112 @@ msgstr ""
 msgid "Client successfully unregistered"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:650
+#: src/auth_client_playground/oauth.py:653
 msgid "The provider has no token endpoint."
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:661
+#: src/auth_client_playground/oauth.py:664
 #, python-brace-format
 msgid "The token request failed: {error}"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:735
-#: src/auth_client_playground/oauth.py:771
-#: src/auth_client_playground/oauth.py:884
+#: src/auth_client_playground/oauth.py:738
+#: src/auth_client_playground/oauth.py:774
+#: src/auth_client_playground/oauth.py:887
 #, python-brace-format
 msgid "The tokens are not kept. {reason}"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:759
+#: src/auth_client_playground/oauth.py:762
 #, python-brace-format
 msgid "The assertion could not be signed: {error}"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:797
+#: src/auth_client_playground/oauth.py:800
 #, python-brace-format
 msgid "Tokens obtained for {subject}."
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:818
+#: src/auth_client_playground/oauth.py:821
 #, python-brace-format
 msgid "The signing keys of the provider could not be fetched: {error}"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:821
-#: src/auth_client_playground/oauth.py:856
+#: src/auth_client_playground/oauth.py:824
+#: src/auth_client_playground/oauth.py:859
 #, python-brace-format
 msgid "The ID token is not valid: {error}"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:868
+#: src/auth_client_playground/oauth.py:871
 #, python-brace-format
 msgid "An error happened during login: {error}"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:907
+#: src/auth_client_playground/oauth.py:910
 msgid "The tokens were forgotten"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:909
+#: src/auth_client_playground/oauth.py:912
 msgid "You have been logged out"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:954
+#: src/auth_client_playground/oauth.py:957
 #, python-brace-format
 msgid "The logout response is not valid: {error}."
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:961
+#: src/auth_client_playground/oauth.py:964
 #, python-brace-format
 msgid "The logout response is not valid: {error}. You are still logged in here."
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:969
+#: src/auth_client_playground/oauth.py:972
 msgid "You have been logged out from the server"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:984
+#: src/auth_client_playground/oauth.py:987
 msgid "No refresh token available"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1000
+#: src/auth_client_playground/oauth.py:1003
 #, python-brace-format
 msgid ""
 "The refresh response is rejected and the previous tokens are kept. If the"
 " provider rotates refresh tokens, sign in again. {reason}"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1011
+#: src/auth_client_playground/oauth.py:1014
 msgid "Token successfully refreshed"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1050
+#: src/auth_client_playground/oauth.py:1053
 msgid "No access token available"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1054
+#: src/auth_client_playground/oauth.py:1057
 msgid "These tokens are not tied to a user."
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1059
+#: src/auth_client_playground/oauth.py:1062
 msgid "The provider has no UserInfo endpoint."
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1070
-#: src/auth_client_playground/oauth.py:1078
+#: src/auth_client_playground/oauth.py:1073
+#: src/auth_client_playground/oauth.py:1081
 #, python-brace-format
 msgid "The signed response is not valid: {error}"
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1074
+#: src/auth_client_playground/oauth.py:1077
 msgid "The response is not JSON."
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1080
+#: src/auth_client_playground/oauth.py:1083
 msgid "The response is not a JSON object."
 msgstr ""
 
-#: src/auth_client_playground/oauth.py:1092
+#: src/auth_client_playground/oauth.py:1095
 #, python-brace-format
 msgid "An error happened during the UserInfo request: {error}"
 msgstr ""
