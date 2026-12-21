@@ -814,7 +814,8 @@ class RequestPreviewField(Field):
     def __init__(
         self,
         label: Text | None = None,
-        build: Callable[[Any], Any] | None = None,
+        *,
+        build: Callable[[Any], Any],
         **kwargs: Any,
     ) -> None:
         super().__init__(label, **kwargs)

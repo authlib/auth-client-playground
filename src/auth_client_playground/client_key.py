@@ -17,7 +17,7 @@ from joserfc.jwk import ECKey
 from joserfc.jwk import OKPKey
 from joserfc.jwk import RSAKey
 
-KEY_TYPES = ("RSA", "EC", "OKP")
+KEY_TYPES: tuple[Literal["RSA", "EC", "OKP"], ...] = ("RSA", "EC", "OKP")
 
 # The key generated for the client being configured, before it is saved.
 PENDING_KEY = "pending_client_key"
