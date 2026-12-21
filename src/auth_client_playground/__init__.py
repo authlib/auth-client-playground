@@ -2,6 +2,7 @@ import importlib.metadata
 import os
 import tempfile
 import time
+from typing import Any
 
 from authlib.oauth2.rfc7523 import ClientSecretJWT
 from authlib.oauth2.rfc7523 import PrivateKeyJWT
@@ -16,10 +17,11 @@ from flask import redirect
 from flask import request
 from flask import session as flask_session
 from flask import url_for
+from flask.typing import ResponseReturnValue
 from flask_babel import gettext as _
 from flask_session import Session
-from werkzeug.local import LocalProxy
 from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.wrappers import Response
 
 from auth_client_playground.client_auth import KEY_METHOD
 from auth_client_playground.client_auth import advertised_signing_algs
@@ -45,39 +47,36 @@ from auth_client_playground.steps import setup_steps
 sess = Session()
 
 
-def get_oauth_registry():
+def get_oauth_registry() -> PlaygroundOAuth:
     """Return the OAuth registry of the current request."""
     if "oauth" not in g:
         g.oauth = PlaygroundOAuth(current_app)
     return g.oauth
 
 
-oauth = LocalProxy(get_oauth_registry)
-
-
-def is_client_configured():
+def is_client_configured() -> bool:
     """Check if OAuth client is configured by checking the registry."""
-    return "default" in oauth._registry
+    return "default" in get_oauth_registry()._registry
 
 
-def is_oauth_server_from_env(app):
+def is_oauth_server_from_env(app: Flask) -> bool:
     """Check if OAuth server is set via environment variables."""
     return bool(app.config.get("OAUTH_AUTH_SERVER"))
 
 
-def is_server_configured():
+def is_server_configured() -> bool:
     """Check if OAuth server is configured (from env or session)."""
     return is_oauth_server_from_env(current_app) or (
         g.server_config and g.server_config.issuer_url
     )
 
 
-def is_oauth_client_from_env(app):
+def is_oauth_client_from_env(app: Flask) -> bool:
     """Check if OAuth client credentials are set via environment variables."""
     return bool(app.config.get("OAUTH_CLIENT_ID"))
 
 
-def get_oauth_config(app):
+def get_oauth_config(app: Flask) -> dict[str, Any]:
     """Get OAuth config from environment or session, with env taking priority."""
     env_config = {
         "client_id": app.config.get("OAUTH_CLIENT_ID"),
@@ -85,7 +84,7 @@ def get_oauth_config(app):
         "auth_server": app.config.get("OAUTH_AUTH_SERVER"),
     }
 
-    session_config = {}
+    session_config: dict[str, Any] = {}
     if has_request_context():
         session_config = flask_session.get("oauth_config", {})
     config = {
@@ -107,7 +106,7 @@ def get_oauth_config(app):
     return config
 
 
-def env_signing_alg(client_key):
+def env_signing_alg(client_key: dict[str, Any]) -> str:
     """Return the algorithm of the key set by the environment.
 
     It is the first one the key can use that the server advertises, else the
@@ -118,7 +117,7 @@ def env_signing_alg(client_key):
     )
 
 
-def setup_oauth(app):
+def setup_oauth(app: Flask) -> bool:
     """Initialize OAuth client with configuration from environment or session.
 
     Each request gets its own registry, so it uses the client of its own session.
@@ -164,17 +163,17 @@ def setup_oauth(app):
 
 
 def setup_oauth_runtime(
-    app,
-    client_id,
-    client_secret,
-    auth_server,
-    token_endpoint_auth_method,
-    client_key=None,
-    signing_alg=None,
-    userinfo_alg=None,
-    grant_types=None,
-    scope=None,
-):
+    app: Flask,
+    client_id: str,
+    client_secret: str | None,
+    auth_server: str,
+    token_endpoint_auth_method: str,
+    client_key: dict[str, Any] | None = None,
+    signing_alg: str | None = None,
+    userinfo_alg: str | None = None,
+    grant_types: list[str] | None = None,
+    scope: str | None = None,
+) -> bool:
     """Set up OAuth with runtime configuration stored in session.
 
     The tokens and the key of the previous client are forgotten. The public
@@ -202,7 +201,7 @@ def setup_oauth_runtime(
     return setup_oauth(app)
 
 
-def forget_client():
+def forget_client() -> None:
     """Forget the client of the session, its tokens and its key."""
     clear_user_session()
     for pending in (flask_session.pop(PENDING_KEY, None) or {}).values():
@@ -212,7 +211,7 @@ def forget_client():
         unpublish_key(client_key)
 
 
-def is_proxy_fix_enabled():
+def is_proxy_fix_enabled() -> bool:
     """Read from the environment whether the application runs behind a proxy."""
     value = os.environ.get("PROXY_FIX", "").strip().lower()
     if value in ("", "0", "false"):
@@ -222,7 +221,7 @@ def is_proxy_fix_enabled():
     raise ValueError(f"PROXY_FIX must be true or false, got {value!r}")
 
 
-def create_app():
+def create_app() -> Flask:
     """Create and configure the Flask application."""
     setup_sentry()
     app = Flask(__name__)
@@ -270,7 +269,7 @@ def create_app():
     app.register_blueprint(bp, url_prefix="/<lang:lang_code>")
 
     @app.route("/")
-    def root():
+    def root() -> ResponseReturnValue:
         """Redirect to the appropriate language prefix based on browser preference."""
         available_langs = [locale.language for locale in babel.list_translations()]
         default_lang = app.config.get("BABEL_DEFAULT_LOCALE", "en")
@@ -278,7 +277,7 @@ def create_app():
         return redirect(url_for("routes.index", lang_code=lang))
 
     @app.before_request
-    def redirect_to_server_name():
+    def redirect_to_server_name() -> ResponseReturnValue | None:
         """Redirect requests to SERVER_NAME if host doesn't match."""
         server_name = app.config.get("SERVER_NAME")
         if not server_name or request.host == server_name:
@@ -298,7 +297,7 @@ def create_app():
         return redirect(url)
 
     @app.before_request
-    def load_server_config():
+    def load_server_config() -> None:
         """Load server configuration into flask.g."""
         if not g.get("server_config"):
             g.server_config = ServerConfig.deserialize(flask_session)
@@ -310,7 +309,7 @@ def create_app():
         setup_oauth(app)
 
     @app.after_request
-    def keep_client_key_published(response):
+    def keep_client_key_published(response: Response) -> Response:
         """Serve the public key of the client as long as its session lasts.
 
         Flask runs the after_request functions in reverse order: this one
@@ -322,7 +321,7 @@ def create_app():
         return response
 
     @app.after_request
-    def save_server_config(response):
+    def save_server_config(response: Response) -> Response:
         """Automatically save server configuration to session after each request."""
         if (
             g.get("server_config")
@@ -333,7 +332,7 @@ def create_app():
         return response
 
     @app.context_processor
-    def inject_server_info():
+    def inject_server_info() -> dict[str, Any]:
         """Inject server information into all templates."""
         pkg_metadata = importlib.metadata.metadata("auth-client-playground")
         project_urls = dict(

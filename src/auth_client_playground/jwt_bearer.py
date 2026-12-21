@@ -1,10 +1,16 @@
 """Assertions of the JWT bearer grant (RFC 7523 §2.1)."""
 
+from __future__ import annotations
+
 import json
 import math
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import NoReturn
 
 from authlib.oauth2.rfc7523 import JWTBearerGrant
 from flask import current_app
@@ -15,6 +21,7 @@ from joserfc.errors import JoseError
 from joserfc.jwk import OctKey
 
 import auth_client_playground
+from auth_client_playground.client_key import PrivateKey
 from auth_client_playground.client_key import load_key
 from auth_client_playground.grants import JWT_BEARER
 from auth_client_playground.preview import GENERATED
@@ -22,6 +29,11 @@ from auth_client_playground.preview import NOW
 from auth_client_playground.session import server_metadata
 from auth_client_playground.token_request import signed_header
 from auth_client_playground.token_request import token_preview
+
+if TYPE_CHECKING:
+    from auth_client_playground.forms import JwtBearerForm
+    from auth_client_playground.i18n import Text
+    from auth_client_playground.preview import RequestPreview
 
 KEY_SOURCE = "key"
 SECRET_SOURCE = "secret"
@@ -46,52 +58,54 @@ FORM_CLAIMS = ("iss", "sub", "aud", "iat", "exp")
 class AssertionPreview:
     """The assertion of the grant, as shown to the user."""
 
-    note: str
+    note: Text
     header: str | None = None
     claims: str | None = None
     dates: list[tuple[str, str]] = field(default_factory=list)
-    notices: list[tuple[str, str]] = field(default_factory=list)
+    notices: list[tuple[str, Text]] = field(default_factory=list)
 
 
-def json_object(text, **kwargs):
+def json_object(
+    text: str | bytes, parse_constant: Callable[[str], Any] | None = None
+) -> dict[str, Any] | None:
     """Return the JSON object in ``text``, or ``None`` when it is not one."""
     try:
-        data = json.loads(text, **kwargs)
+        data = json.loads(text, parse_constant=parse_constant)
     except ValueError:
         return None
     return data if isinstance(data, dict) else None
 
 
-def reject_constant(name):
+def reject_constant(name: str) -> NoReturn:
     """Refuse NaN and Infinity, which are not JSON (RFC 8259 §6)."""
     raise ValueError(name)
 
 
-def claims_object(text):
+def claims_object(text: str) -> dict[str, Any] | None:
     """Return the JSON object of claims to sign, or ``None`` when it is not one."""
     return json_object(text, parse_constant=reject_constant)
 
 
-def extra_claims(form):
+def extra_claims(form: JwtBearerForm) -> dict[str, Any]:
     """Return the extra claims of the form, or an empty dict."""
     return claims_object(form.extra_claims.data or "{}") or {}
 
 
-def audience(form):
+def audience(form: JwtBearerForm) -> str:
     """Return the audience the form chose: the issuer or the token endpoint."""
     if form.audience.data not in AUDIENCES:
         return ""
     return server_metadata().get(form.audience.data, "")
 
 
-def assertion_alg(source, oauth_config):
+def assertion_alg(source: str, oauth_config: dict[str, Any]) -> str:
     """Return the algorithm that signs the assertion."""
     if source == SECRET_SOURCE:
         return SECRET_ALG
     return oauth_config["token_endpoint_auth_signing_alg"]
 
 
-def assertion_header(source, oauth_config):
+def assertion_header(source: str, oauth_config: dict[str, Any]) -> dict[str, str]:
     """Return the header of the assertion the playground signs.
 
     Like Authlib, it takes the kid of the signing key.
@@ -100,14 +114,14 @@ def assertion_header(source, oauth_config):
     return signed_header(assertion_alg(source, oauth_config), kid)
 
 
-def signing_key(source, oauth_config):
+def signing_key(source: str, oauth_config: dict[str, Any]) -> OctKey | PrivateKey:
     """Return the key that signs the assertion."""
     if source == SECRET_SOURCE:
         return OctKey.import_key(oauth_config["client_secret"])
     return load_key(oauth_config["client_key"])
 
 
-def sign_assertion(form):
+def sign_assertion(form: JwtBearerForm) -> str:
     """Sign the assertion the form describes."""
     oauth_config = auth_client_playground.get_oauth_config(current_app)
     source = form.source.data
@@ -126,12 +140,12 @@ def sign_assertion(form):
     )
 
 
-def pasted_assertion(form):
+def pasted_assertion(form: JwtBearerForm) -> str:
     """Return the pasted assertion, without the spaces a copy may add."""
     return "".join((form.assertion.data or "").split())
 
 
-def decode_assertion(text):
+def decode_assertion(text: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """Return the header and the claims of a JWT, or ``None``.
 
     The signature is not checked.
@@ -147,7 +161,7 @@ def decode_assertion(text):
     return token.protected, claims
 
 
-def assertion_subject(form):
+def assertion_subject(form: JwtBearerForm) -> str | None:
     """Return who the assertion is for, or ``None`` when it does not say."""
     if form.signing():
         return form.subject.data
@@ -155,7 +169,7 @@ def assertion_subject(form):
     return decoded[1].get("sub") if decoded else None
 
 
-def jwt_bearer_preview(form):
+def jwt_bearer_preview(form: JwtBearerForm) -> RequestPreview:
     """Return the JWT bearer token request built from the form.
 
     Like Authlib, it leaves out an empty assertion.
@@ -165,7 +179,7 @@ def jwt_bearer_preview(form):
     return token_preview(form, JWT_BEARER, params)
 
 
-def build_assertion_preview(form):
+def build_assertion_preview(form: JwtBearerForm) -> AssertionPreview:
     """Return the assertion built from the form, or the pasted one, decoded."""
     if not form.signing():
         return pasted_assertion_preview(pasted_assertion(form))
@@ -190,7 +204,7 @@ def build_assertion_preview(form):
     )
 
 
-def pasted_assertion_preview(text):
+def pasted_assertion_preview(text: str) -> AssertionPreview:
     """Return the pasted assertion decoded, with what the provider may refuse."""
     note = _("Decoded, the signature is not checked")
     if not text:
@@ -219,7 +233,7 @@ def pasted_assertion_preview(text):
     )
 
 
-def format_date(value):
+def format_date(value: Any) -> str | None:
     """Return a NumericDate claim as a date, or ``None`` when it is not one."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
@@ -231,7 +245,9 @@ def format_date(value):
         return None
 
 
-def assertion_notices(claims, exp_date):
+def assertion_notices(
+    claims: dict[str, Any], exp_date: str | None
+) -> list[tuple[str, Text]]:
     """Return why the provider may refuse the claims of a pasted assertion."""
     notices = []
     if exp_date and claims["exp"] < time.time():
@@ -266,7 +282,7 @@ def assertion_notices(claims, exp_date):
     return notices
 
 
-def available_sources(oauth_config):
+def available_sources(oauth_config: dict[str, Any]) -> list[str]:
     """Return the sources of the assertion the client can use."""
     sources = []
     if oauth_config.get("client_key"):

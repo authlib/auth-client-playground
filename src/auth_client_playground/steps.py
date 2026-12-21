@@ -25,14 +25,14 @@ class Step:
     locked: bool = False
 
     @property
-    def status(self):
+    def status(self) -> str:
         """Describe the step for screen readers, before its label."""
         if self.done:
             return _("Step {number}, done:").format(number=self.number)
         return _("Step {number}:").format(number=self.number)
 
 
-def provider_step():
+def provider_step() -> Step:
     """Return the provider step."""
     server_config = g.get("server_config")
     issuer_url = server_config.issuer_url if server_config else None
@@ -56,7 +56,7 @@ def provider_step():
     )
 
 
-def client_step(provider):
+def client_step(provider: Step) -> Step:
     """Return the client step."""
     if not provider.done:
         return Step(2, _("Client"), _("Available once the provider is set"), None)
@@ -76,7 +76,7 @@ def client_step(provider):
     return Step(2, _("Client"), summary, url, done=True, locked=locked)
 
 
-def request_step(client):
+def request_step(client: Step) -> Step:
     """Return the step where the client requests tokens."""
     if not client.done:
         return Step(3, _("Request"), _("Available once the client is set"), None)
@@ -88,7 +88,7 @@ def request_step(client):
     return Step(3, _("Request"), str(tokens_grant().label), url, done=True)
 
 
-def tokens_step(requested):
+def tokens_step(requested: Step) -> Step:
     """Return the step that shows the tokens."""
     if not requested.done:
         return Step(4, _("Tokens"), _("Available once you have tokens"), None)
@@ -106,7 +106,7 @@ def tokens_step(requested):
     return Step(4, _("Tokens"), _("Tokens obtained"), url, done=True)
 
 
-def setup_steps():
+def setup_steps() -> list[Step]:
     """Return the provider, client, request and tokens steps."""
     provider = provider_step()
     client = client_step(provider)

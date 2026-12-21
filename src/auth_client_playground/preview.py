@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from dataclasses import field
+from typing import Any
 
 # Shown in place of the values generated when the request is sent.
 GENERATED = "[generated]"
@@ -26,10 +27,10 @@ class RequestPreview:
     url: str
     params: list[tuple[str, str]]
     headers: list[tuple[str, str]] = field(default_factory=list)
-    assertion: dict | None = None
+    assertion: dict[str, Any] | None = None
     """The header and the claims of the client assertion, if the client sends one."""
 
-    def lines(self):
+    def lines(self) -> list[str]:
         """Return the request as text lines, one per parameter."""
         lines = [f"{self.method} {self.url}"]
         if self.method == "GET":

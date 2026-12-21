@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from collections.abc import MutableMapping
 from dataclasses import dataclass
+from typing import Any
 
 from flask import g
 
 from auth_client_playground.specs import ServerSpecs
 
 
-def server_metadata() -> dict:
+def server_metadata() -> dict[str, Any]:
     """Return the metadata of the configured server, or an empty dict."""
     server_config = g.get("server_config")
     return (server_config.metadata if server_config else None) or {}
@@ -17,7 +20,7 @@ def server_metadata() -> dict:
 class ServerConfig:
     """Encapsulates server configuration data from session."""
 
-    metadata: dict | None = None
+    metadata: dict[str, Any] | None = None
     issuer_url: str | None = None
     server_type: str | None = None
     registration_access_token: str | None = None
@@ -43,7 +46,7 @@ class ServerConfig:
         else:
             return "OAuth 2.0 Authorization Server"
 
-    def serialize(self) -> dict:
+    def serialize(self) -> dict[str, Any]:
         """Serialize to dict for session storage."""
         return {
             "server_metadata": self.metadata,
@@ -54,7 +57,7 @@ class ServerConfig:
         }
 
     @classmethod
-    def deserialize(cls, session_data: dict) -> ServerConfig | None:
+    def deserialize(cls, session_data: Mapping[str, Any]) -> ServerConfig | None:
         """Deserialize from session storage."""
         metadata = session_data.get("server_metadata")
         issuer_url = session_data.get("issuer_url")
@@ -73,7 +76,7 @@ class ServerConfig:
             registration_client_uri=registration_client_uri,
         )
 
-    def save(self, session_data: dict):
+    def save(self, session_data: MutableMapping[str, Any]) -> None:
         """Save to session storage, without touching the values that did not change."""
         for key, value in self.serialize().items():
             if value is None and key in session_data:
@@ -82,7 +85,7 @@ class ServerConfig:
                 session_data[key] = value
 
     @classmethod
-    def clear(cls, session_data: dict):
+    def clear(cls, session_data: MutableMapping[str, Any]) -> None:
         """Clear from session storage."""
         session_data.pop("server_metadata", None)
         session_data.pop("issuer_url", None)

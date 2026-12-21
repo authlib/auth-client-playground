@@ -1,3 +1,5 @@
+from typing import Any
+
 import requests
 from flask import Blueprint
 from flask import current_app
@@ -8,6 +10,7 @@ from flask import render_template
 from flask import request
 from flask import session
 from flask import url_for
+from flask.typing import ResponseReturnValue
 from flask_babel import gettext as _
 
 import auth_client_playground
@@ -33,7 +36,7 @@ from auth_client_playground.session import ServerConfig
 bp = Blueprint("routes", __name__)
 
 
-def _get_metadata_document(url: str, timeout: int) -> dict:
+def _get_metadata_document(url: str, timeout: int) -> dict[str, Any]:
     """Fetch a metadata document and check that it is a JSON object."""
     response = requests.get(url, timeout=timeout)
     response.raise_for_status()
@@ -51,12 +54,14 @@ class IssuerMismatchError(Exception):
     The issuer is ``None`` when the metadata has none.
     """
 
-    def __init__(self, issuer):
+    def __init__(self, issuer: str | None) -> None:
         super().__init__(issuer)
         self.issuer = issuer
 
 
-def fetch_server_metadata(issuer_url: str, timeout: int = 10) -> tuple[dict, str]:
+def fetch_server_metadata(
+    issuer_url: str, timeout: int = 10
+) -> tuple[dict[str, Any], str]:
     """Fetch server metadata from well-known OIDC or OAuth2 endpoints.
 
     Per OIDC Discovery §4.3 and RFC 8414 §3.3, the issuer of the metadata must
@@ -72,13 +77,15 @@ def fetch_server_metadata(issuer_url: str, timeout: int = 10) -> tuple[dict, str
     return metadata, server_type
 
 
-def _fetch_metadata_document(issuer_url: str, timeout: int) -> tuple[dict, str]:
+def _fetch_metadata_document(
+    issuer_url: str, timeout: int
+) -> tuple[dict[str, Any], str]:
     """Fetch the OIDC metadata document, or else the OAuth2 one."""
     oidc_url = f"{issuer_url}/.well-known/openid-configuration"
     try:
         return _get_metadata_document(oidc_url, timeout), "oidc"
     except requests.exceptions.HTTPError as e:
-        if e.response.status_code != 404:
+        if e.response is None or e.response.status_code != 404:
             raise
 
     oauth2_url = f"{issuer_url}/.well-known/oauth-authorization-server"
@@ -98,7 +105,10 @@ def metadata_error(exception: Exception) -> str:
         return _("Cannot connect to the server. Please check the URL.")
     if isinstance(exception, requests.exceptions.Timeout):
         return _("Connection timeout. The server is not responding.")
-    if isinstance(exception, requests.exceptions.HTTPError):
+    if (
+        isinstance(exception, requests.exceptions.HTTPError)
+        and exception.response is not None
+    ):
         if exception.response.status_code == 404:
             return _(
                 "This server does not support OIDC Discovery or OAuth 2.0 Authorization Server Metadata"
@@ -114,13 +124,13 @@ def metadata_error(exception: Exception) -> str:
     return _("Cannot load the server metadata.")
 
 
-def clear_server_session():
+def clear_server_session() -> None:
     """Clear all server-related data from the session."""
     auth_client_playground.forget_client()
     ServerConfig.clear(session)
 
 
-def load_server_metadata() -> tuple[dict, str] | None:
+def load_server_metadata() -> tuple[dict[str, Any], str] | None:
     """Load the metadata of the provider set by the environment, if needed.
 
     The metadata go in g.server_config. On error, flash why and return None.
@@ -150,7 +160,7 @@ def load_server_metadata() -> tuple[dict, str] | None:
 
 
 @bp.route("/")
-def index():
+def index() -> ResponseReturnValue:
     """Redirect to the appropriate configuration step or main page."""
     server_configured = auth_client_playground.is_server_configured()
     client_configured = auth_client_playground.is_client_configured()
@@ -168,7 +178,7 @@ def index():
 
 
 @bp.route("/server")
-def configure_server():
+def configure_server() -> ResponseReturnValue:
     """Show the provider, or the ways to choose one."""
     if auth_client_playground.is_oauth_server_from_env(current_app):
         load_server_metadata()
@@ -185,7 +195,7 @@ def configure_server():
 
 @bp.route("/server/discover", methods=["GET", "POST"])
 @bp.route("/server/<path:domain>")
-def discover_server(domain=None):
+def discover_server(domain: str | None = None) -> ResponseReturnValue:
     """Read the metadata of the provider at the URL the user enters.
 
     The /server/<domain> URL reads the metadata of that domain, only while no
@@ -226,7 +236,7 @@ def discover_server(domain=None):
 
 
 @bp.route("/server/static")
-def static_server_configuration():
+def static_server_configuration() -> ResponseReturnValue:
     """Explain how to set the provider and the client with environment variables."""
     if not current_app.debug or auth_client_playground.is_server_configured():
         return redirect(url_for("routes.configure_server"))
@@ -234,7 +244,7 @@ def static_server_configuration():
 
 
 @bp.route("/server/change", methods=["POST"])
-def change_server():
+def change_server() -> ResponseReturnValue:
     """Forget the provider, its client and the tokens."""
     if auth_client_playground.is_oauth_server_from_env(current_app):
         return redirect(url_for("routes.configure_server"))
@@ -251,7 +261,7 @@ def change_server():
     return redirect(url_for("routes.configure_server"))
 
 
-def current_client_key():
+def current_client_key() -> dict[str, Any] | None:
     """Return what the provider needs to know about the key of the client, if any."""
     config = auth_client_playground.get_oauth_config(current_app)
     if config.get("token_endpoint_auth_method") != KEY_METHOD:
@@ -261,7 +271,7 @@ def current_client_key():
 
 @bp.route("/client")
 @server_config_needed(client_needed=False)
-def configure_client():
+def configure_client() -> ResponseReturnValue:
     """Show the client, or the ways to set one up."""
     if auth_client_playground.is_oauth_client_from_env(current_app):
         oauth_config = auth_client_playground.get_oauth_config(current_app)
@@ -290,7 +300,7 @@ def configure_client():
 
 @bp.route("/client/dynamic")
 @server_config_needed(client_needed=False)
-def dynamic_client():
+def dynamic_client() -> ResponseReturnValue:
     """Show the dynamic registration form."""
     if auth_client_playground.is_client_configured():
         return redirect(url_for("routes.configure_client"))
@@ -307,7 +317,7 @@ def dynamic_client():
 
 @bp.route("/client/manual", methods=["GET", "POST"])
 @server_config_needed(client_needed=False)
-def manual_client():
+def manual_client() -> ResponseReturnValue:
     """Show the form to enter a client created at the provider, and save it."""
     if auth_client_playground.is_client_configured():
         if request.method == "POST":
@@ -335,7 +345,7 @@ def manual_client():
 
 @bp.route("/client/change", methods=["POST"])
 @server_config_needed(client_needed=False)
-def change_client():
+def change_client() -> ResponseReturnValue:
     """Forget the client and its tokens. A registered client stays at the provider."""
     if auth_client_playground.is_oauth_client_from_env(current_app):
         return redirect(url_for("routes.configure_client"))
@@ -351,14 +361,14 @@ def change_client():
 
 @bp.route("/request")
 @server_config_needed
-def request_tokens():
+def request_tokens() -> ResponseReturnValue:
     """Show the grant types the client can use to obtain tokens."""
     return render_request_page()
 
 
 @bp.route("/request/<grant>")
 @server_config_needed
-def grant_page(grant):
+def grant_page(grant: str) -> ResponseReturnValue:
     """Show the form of a grant type."""
     if grant not in GRANTS_BY_NAME:
         return redirect(url_for("routes.request_tokens"))
@@ -371,7 +381,7 @@ TOKENS_TABS = ("current", "logout")
 @bp.route("/tokens", endpoint="tokens")
 @bp.route("/tokens/<tab>", endpoint="tokens")
 @server_config_needed
-def tokens_page(tab="current"):
+def tokens_page(tab: str = "current") -> ResponseReturnValue:
     """Show the current tokens, or how to log out.
 
     Client tokens have no user to log out.
@@ -388,7 +398,7 @@ def tokens_page(tab="current"):
 
 @bp.route("/specs")
 @server_config_needed(client_needed=False)
-def specs():
+def specs() -> ResponseReturnValue:
     """Display server specifications."""
     if not g.server_config.specs:
         flash(_("No server configured"), "warning")
@@ -429,12 +439,12 @@ def specs():
 
 
 @bp.route("/tos")
-def tos():
+def tos() -> ResponseReturnValue:
     """Display the Terms of Service page."""
     return render_template("tos.html")
 
 
 @bp.route("/policy")
-def policy():
+def policy() -> ResponseReturnValue:
     """Display the Privacy Policy page."""
     return render_template("policy.html")

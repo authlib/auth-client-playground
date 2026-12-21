@@ -2,6 +2,10 @@ import importlib.metadata
 import json
 import time
 import uuid
+from collections.abc import Callable
+from collections.abc import Mapping
+from collections.abc import Sequence
+from typing import Any
 from urllib.parse import urlencode
 
 import requests
@@ -10,6 +14,7 @@ from authlib.common.security import generate_token
 from authlib.integrations.base_client import InvalidIDTokenError
 from authlib.integrations.base_client import InvalidUserInfoError
 from authlib.integrations.base_client import OAuthError
+from authlib.oauth2.rfc6749 import OAuth2Token
 from authlib.oidc.core import UserInfo
 from flask import Blueprint
 from flask import Response
@@ -23,6 +28,7 @@ from flask import render_template
 from flask import request
 from flask import session
 from flask import url_for
+from flask.typing import ResponseReturnValue
 from flask_babel import gettext as _
 from joserfc import jws
 from joserfc.errors import JoseError
@@ -46,6 +52,7 @@ from auth_client_playground.client_key import publish_key
 from auth_client_playground.client_key import published_jwks
 from auth_client_playground.decorators import server_config_needed
 from auth_client_playground.forms import AuthorizationParamsForm
+from auth_client_playground.forms import BaseForm
 from auth_client_playground.forms import ClientCredentialsForm
 from auth_client_playground.forms import DynamicRegistrationForm
 from auth_client_playground.forms import JwtBearerForm
@@ -53,16 +60,19 @@ from auth_client_playground.forms import LogoutLocalForm
 from auth_client_playground.forms import LogoutParamsForm
 from auth_client_playground.forms import PasswordForm
 from auth_client_playground.forms import RefreshTokenForm
+from auth_client_playground.forms import RequestParamsForm
 from auth_client_playground.forms import UnregisterClientForm
 from auth_client_playground.forms import UserInfoForm
 from auth_client_playground.grants import GRANTS_BY_NAME
 from auth_client_playground.grants import GRANTS_BY_VALUE
 from auth_client_playground.grants import JWT_BEARER
 from auth_client_playground.grants import tokens_grant
+from auth_client_playground.i18n import Text
 from auth_client_playground.jwt_bearer import assertion_subject
 from auth_client_playground.jwt_bearer import pasted_assertion
 from auth_client_playground.jwt_bearer import sign_assertion
 from auth_client_playground.logout import logout_params
+from auth_client_playground.oauth_client import PlaygroundOAuth2App
 from auth_client_playground.pages import GRANT_FORM_DATA
 from auth_client_playground.pages import REJECTED_RESPONSE
 from auth_client_playground.pages import render_grant_page
@@ -134,20 +144,25 @@ def www_authenticate(exc: requests.RequestException) -> str | None:
     return exc.response.headers.get("WWW-Authenticate")
 
 
-def forget_tokens():
+def oauth_client() -> PlaygroundOAuth2App:
+    """Return the Authlib client of the session."""
+    return auth_client_playground.get_oauth_registry().default
+
+
+def forget_tokens() -> None:
     """Forget the user and the tokens."""
     for key in ("user", LOGIN_CLAIMS, "token", "token_info", "userinfo"):
         session.pop(key, None)
 
 
-def clear_user_session():
+def clear_user_session() -> None:
     """Forget the user, the tokens and the pending authorization requests."""
     forget_tokens()
     for key in ("authorization_requests", REJECTED_RESPONSE, GRANT_FORM_DATA):
         session.pop(key, None)
 
 
-def forget_registered_client():
+def forget_registered_client() -> None:
     """Forget the client, its tokens, and how to manage its registration."""
     auth_client_playground.forget_client()
     g.server_config.registration_access_token = None
@@ -156,7 +171,7 @@ def forget_registered_client():
 
 @bp.route("/client/dynamic-registration", methods=["POST"])
 @server_config_needed(client_needed=False)
-def client_dynamic_registration():
+def client_dynamic_registration() -> ResponseReturnValue:
     """Automatically register OAuth client using dynamic client registration."""
     # A form left open in another tab must not replace the client.
     if auth_client_playground.is_client_configured():
@@ -185,7 +200,7 @@ def client_dynamic_registration():
     )
     client_key = form.client_key() if form.uses_key() else None
     signing_alg = form.signing_alg.data if client_key else None
-    registration_data = {
+    registration_data: dict[str, Any] = {
         "client_name": "Auth Client Playground",
         "client_uri": url_for("routes.index", _external=True),
         "redirect_uris": redirect_uris,
@@ -220,7 +235,7 @@ def client_dynamic_registration():
             url_for("oauth.logout_callback", _external=True),
         ]
 
-    headers = {}
+    headers: dict[str, str] = {}
     initial_access_token = form.initial_access_token.data
     if initial_access_token:
         headers["Authorization"] = f"Bearer {initial_access_token}"
@@ -297,7 +312,7 @@ def client_dynamic_registration():
         return redirect(url_for("routes.dynamic_client"))
 
     uses_key = auth_method == KEY_METHOD
-    if uses_key:
+    if uses_key and client_key:
         # Per RFC 7591 §3.2.1, the server may choose another algorithm.
         signing_alg = client_data.get("token_endpoint_auth_signing_alg") or signing_alg
         if signing_alg not in key_algorithms(client_key):
@@ -335,7 +350,7 @@ def client_dynamic_registration():
     return redirect(url_for("routes.request_tokens"))
 
 
-def response_grant_types(client_data):
+def response_grant_types(client_data: Mapping[str, Any]) -> list[str] | None:
     """Return the grant types the provider registered, or ``None`` when they are unclear.
 
     Per RFC 7591 §3.2.1, the response holds every registered setting. Per
@@ -351,7 +366,9 @@ def response_grant_types(client_data):
     return grant_types
 
 
-def registered_scope(client_data, requested):
+def registered_scope(
+    client_data: Mapping[str, Any], requested: str | None
+) -> str | None:
     """Return the scopes the provider registered, or the requested ones when it does not say.
 
     Per RFC 7591 §3.2.1, the provider may register other scopes than the requested ones.
@@ -362,7 +379,9 @@ def registered_scope(client_data, requested):
     return requested
 
 
-def registered_userinfo_alg(client_data, requested):
+def registered_userinfo_alg(
+    client_data: Mapping[str, Any], requested: str | None
+) -> str | None:
     """Return the algorithm the provider registered for the UserInfo response.
 
     Per RFC 7591 §3.2.1, the response holds every registered setting, and the
@@ -384,7 +403,7 @@ def registered_userinfo_alg(client_data, requested):
 
 @bp.route("/unregister-client", methods=["POST"])
 @server_config_needed
-def unregister_client():
+def unregister_client() -> ResponseReturnValue:
     """Unregister OAuth client using dynamic client registration management."""
     form = UnregisterClientForm()
 
@@ -423,7 +442,7 @@ def unregister_client():
 
 
 @bp.route("/jwks/<key_id>.json")
-def client_jwks(key_id):
+def client_jwks(key_id: str) -> Response:
     """Serve the public key of a private_key_jwt client, for its provider."""
     if (env_key := current_app.config.get("OAUTH_CLIENT_KEY")) and key_id == (
         client_key_id(env_key)
@@ -436,7 +455,7 @@ def client_jwks(key_id):
 
 
 @bp.route("/client/key.pem")
-def client_private_key():
+def client_private_key() -> Response:
     """Download the private key of the client of the session."""
     oauth_config = session.get("oauth_config") or {}
     if not (client_key := oauth_config.get("client_key")):
@@ -454,7 +473,7 @@ def client_private_key():
 
 @bp.route("/authorize", methods=["GET", "POST"])
 @server_config_needed
-def authorize():
+def authorize() -> ResponseReturnValue:
     """Redirect users to the Identity Provider authorization page."""
     form = AuthorizationParamsForm()
     if request.method == "POST" and not form.validate_on_submit():
@@ -472,12 +491,12 @@ def authorize():
 
     state = generate_token(30)
     save_authorization_request(state, pending)
-    return auth_client_playground.oauth.default.authorize_redirect(
+    return oauth_client().authorize_redirect(
         url_for("oauth.authorize_callback", _external=True), state=state, **params
     )
 
 
-def save_authorization_request(state, pending):
+def save_authorization_request(state: str, pending: dict[str, Any]) -> None:
     """Keep what the callback needs, by state, for the recent requests only."""
     requests = dict(session.get("authorization_requests", {}))
     requests[state] = pending
@@ -486,7 +505,7 @@ def save_authorization_request(state, pending):
     )
 
 
-def pop_authorization_request(state):
+def pop_authorization_request(state: str | None) -> dict[str, Any]:
     """Return and forget what the authorization request of ``state`` needs."""
     requests = dict(session.get("authorization_requests", {}))
     pending = requests.pop(state, {})
@@ -494,7 +513,12 @@ def pop_authorization_request(state):
     return pending
 
 
-def store_token(token, grant_type, requested_scope=None, pkce=None):
+def store_token(
+    token: Mapping[str, Any],
+    grant_type: str,
+    requested_scope: str | None = None,
+    pkce: str | None = None,
+) -> None:
     """Store the token and how it was obtained in the session.
 
     ``grant`` is the grant type that first obtained the tokens. A refresh keeps it.
@@ -524,7 +548,7 @@ def store_token(token, grant_type, requested_scope=None, pkce=None):
     }
 
 
-def token_request_error(exc):
+def token_request_error(exc: Exception) -> str | None:
     """Return the message of a failed token request."""
     if isinstance(exc, AuthlibBaseError):
         return exc.description or exc.error
@@ -533,18 +557,25 @@ def token_request_error(exc):
     return str(exc)
 
 
-def response_hooks(responses):
+def response_hooks(
+    responses: list[requests.Response],
+) -> dict[str, Callable[..., None]]:
     """Return the requests hooks that append the responses to ``responses``."""
 
-    def keep_response(response, **kwargs):
+    def keep_response(response: requests.Response, **kwargs: Any) -> None:
         responses.append(response)
 
     return {"response": keep_response}
 
 
-def keep_failure(kind, message, responses=(), grant=None):
+def keep_failure(
+    kind: str,
+    message: Text,
+    responses: Sequence[requests.Response] = (),
+    grant: str | None = None,
+) -> None:
     """Keep why a request to the provider failed, and the exchange, for the next page."""
-    failure = {"kind": kind, "message": message}
+    failure: dict[str, Any] = {"kind": kind, "message": message}
     if grant:
         failure["grant"] = grant
     if responses:
@@ -552,7 +583,7 @@ def keep_failure(kind, message, responses=(), grant=None):
     session[REJECTED_RESPONSE] = failure
 
 
-def exchange(response, hide_tokens=False):
+def exchange(response: requests.Response, hide_tokens: bool = False) -> dict[str, str]:
     """Return the request the playground sent, and the response, to show them.
 
     A successful token response holds tokens. The request then failed after
@@ -579,7 +610,9 @@ def exchange(response, hide_tokens=False):
     }
 
 
-def http_message(first_line, headers, body):
+def http_message(
+    first_line: str | None, headers: Mapping[str, str | bytes], body: Any
+) -> str:
     """Write a request or a response as HTTP shows it: headers, a blank line, the body."""
     if isinstance(body, bytes):
         body = body.decode(errors="replace")
@@ -590,7 +623,7 @@ def http_message(first_line, headers, body):
     return "\n".join(lines)
 
 
-def keep_authorization_error(message):
+def keep_authorization_error(message: Text) -> None:
     """Keep the error the provider sent back to the callback, to show it."""
     error = {
         name: request.values[name]
@@ -605,7 +638,9 @@ def keep_authorization_error(message):
     }
 
 
-def fetch_tokens(grant_type, form=None, **params):
+def fetch_tokens(
+    grant_type: str, form: RequestParamsForm | None = None, **params: Any
+) -> OAuth2Token | None:
     """Request tokens at the token endpoint.
 
     When the request fails, the reason and the response are kept to show them
@@ -617,9 +652,9 @@ def fetch_tokens(grant_type, form=None, **params):
 
     if form is not None:
         params["body"] = urlencode(extra_token_params(form))
-    responses = []
+    responses: list[requests.Response] = []
     try:
-        return auth_client_playground.oauth.default.fetch_access_token(
+        return oauth_client().fetch_access_token(
             grant_type=grant_type, hooks=response_hooks(responses), **params
         )
     except (AuthlibBaseError, requests.RequestException, ValueError) as exc:
@@ -633,7 +668,7 @@ def fetch_tokens(grant_type, form=None, **params):
         return None
 
 
-def retry_grant_form(grant, form):
+def retry_grant_form(grant: str, form: RequestParamsForm) -> ResponseReturnValue:
     """Go back to the form of the grant type called ``grant``.
 
     The form shows again what the user entered, except the secrets. A redirect
@@ -651,7 +686,7 @@ def retry_grant_form(grant, form):
     return redirect(url_for("routes.grant_page", grant=grant))
 
 
-def render_grant_form(grant, form):
+def render_grant_form(grant: str, form: BaseForm) -> ResponseReturnValue:
     """Render the page of the grant type called ``grant`` again, with its form."""
     if "csrf_token" in form.errors:
         flash(_("Invalid request"), "error")
@@ -660,7 +695,7 @@ def render_grant_form(grant, form):
 
 @bp.route("/token/client-credentials", methods=["POST"])
 @server_config_needed
-def client_credentials():
+def client_credentials() -> ResponseReturnValue:
     """Request tokens for the client itself, without any user."""
     form = ClientCredentialsForm()
     if not form.validate_on_submit():
@@ -678,7 +713,7 @@ def client_credentials():
 
 @bp.route("/token/password", methods=["POST"])
 @server_config_needed
-def password():
+def password() -> ResponseReturnValue:
     """Request tokens with the username and password of the user."""
     form = PasswordForm()
     if not form.validate_on_submit():
@@ -708,7 +743,7 @@ def password():
 
 @bp.route("/token/jwt-bearer", methods=["POST"])
 @server_config_needed
-def jwt_bearer():
+def jwt_bearer() -> ResponseReturnValue:
     """Request tokens with a JWT that says who they are for."""
     form = JwtBearerForm()
     if not form.validate_on_submit():
@@ -742,7 +777,7 @@ def jwt_bearer():
     return redirect(url_for("routes.tokens"))
 
 
-def sign_in(claims):
+def sign_in(claims: Mapping[str, Any] | None) -> None:
     """Keep the claims of the ID token of a new sign-in.
 
     Per OIDC Core §12.2, a refreshed ID token is compared with the ID token of
@@ -752,7 +787,7 @@ def sign_in(claims):
     session[LOGIN_CLAIMS] = claims
 
 
-def sign_in_user(claims, subject):
+def sign_in_user(claims: Mapping[str, Any] | None, subject: str | None) -> None:
     """Sign in the user of the ID token, or else say who the tokens are for.
 
     Without an ID token, the page does not show who the tokens are for.
@@ -762,7 +797,9 @@ def sign_in_user(claims, subject):
         flash(_("Tokens obtained for {subject}.").format(subject=subject), "info")
 
 
-def read_id_token(token, original=None):
+def read_id_token(
+    token: Mapping[str, Any], original: Mapping[str, Any] | None = None
+) -> tuple[UserInfo | None, str | None]:
     """Return the claims of the ID token, and why it cannot be read.
 
     When the reason is ``None``, the token can be kept. The claims are then
@@ -771,7 +808,7 @@ def read_id_token(token, original=None):
     authorization request without the openid scope. Per OIDC Core §12.2, a
     refreshed ID token is compared with the ``original`` claims instead.
     """
-    client = auth_client_playground.oauth.default
+    client = oauth_client()
     try:
         if original:
             return client.parse_refreshed_id_token(token, original), None
@@ -785,7 +822,7 @@ def read_id_token(token, original=None):
 
 
 @bp.route("/authorize_callback", methods=["GET", "POST"])
-def authorize_callback():
+def authorize_callback() -> ResponseReturnValue:
     """Handle OAuth callback after user authorization.
 
     With the form_post response mode, the provider posts the response from its
@@ -806,13 +843,13 @@ def authorize_callback():
         return page, {"Cache-Control": "no-store"}
 
     pending = pop_authorization_request(request.values.get("state"))
-    kwargs = {}
+    kwargs: dict[str, Any] = {}
     if code_verifier := pending.get("code_verifier"):
         kwargs["code_verifier"] = code_verifier
 
-    responses = []
+    responses: list[requests.Response] = []
     try:
-        token = auth_client_playground.oauth.default.authorize_access_token(
+        token = oauth_client().authorize_access_token(
             hooks=response_hooks(responses), **kwargs
         )
     except InvalidIDTokenError as exc:
@@ -859,7 +896,7 @@ def authorize_callback():
 
 
 @bp.route("/logout/local", methods=["POST"])
-def logout_local():
+def logout_local() -> ResponseReturnValue:
     """Log out locally without contacting the Identity Provider."""
     form = LogoutLocalForm()
     if not form.validate_on_submit():
@@ -878,9 +915,9 @@ def logout_local():
 
 @bp.route("/logout", methods=["GET", "POST"])
 @server_config_needed
-def logout():
+def logout() -> ResponseReturnValue:
     """Redirect users to the Identity Provider logout page for global logout."""
-    kwargs = {}
+    kwargs: dict[str, Any] = {}
 
     if request.method == "POST":
         form = LogoutParamsForm()
@@ -898,18 +935,18 @@ def logout():
             ),
         }
 
-    return auth_client_playground.oauth.default.logout_redirect(**kwargs)
+    return oauth_client().logout_redirect(**kwargs)
 
 
 @bp.route("/logout_callback")
 @server_config_needed
-def logout_callback():
+def logout_callback() -> ResponseReturnValue:
     """Handle callback after server-side logout.
 
     A response with a missing or unknown state may be forged, so the session is kept.
     """
     try:
-        auth_client_playground.oauth.default.validate_logout_response()
+        oauth_client().validate_logout_response()
     except OAuthError as exc:
         error = exc.description or exc.error
         if not session.get("token"):
@@ -935,7 +972,7 @@ def logout_callback():
 
 @bp.route("/refresh", methods=["POST"])
 @server_config_needed
-def refresh():
+def refresh() -> ResponseReturnValue:
     """Refresh the access token using the refresh token."""
     form = RefreshTokenForm()
     if not form.validate_on_submit():
@@ -975,7 +1012,7 @@ def refresh():
     return redirect(url_for("routes.tokens"))
 
 
-def signed_response(response):
+def signed_response(response: requests.Response) -> dict[str, Any]:
     """Return the JWT of a signed UserInfo response, and its header."""
     content_type = response.headers.get("Content-Type", "")
     if content_type.split(";")[0].strip().lower() != "application/jwt":
@@ -984,7 +1021,7 @@ def signed_response(response):
     return {"jwt": jwt, "header": jws.extract_compact(jwt.encode()).protected}
 
 
-def bearer_token():
+def bearer_token() -> dict[str, Any]:
     """Return the access token to send to the provider as it is.
 
     With an expiry date or a refresh token, Authlib could refuse the token
@@ -1002,7 +1039,7 @@ def bearer_token():
 
 @bp.route("/userinfo", methods=["POST"])
 @server_config_needed
-def userinfo():
+def userinfo() -> ResponseReturnValue:
     """Call the UserInfo endpoint with the access token."""
     form = UserInfoForm()
     if not form.validate_on_submit():
@@ -1022,9 +1059,9 @@ def userinfo():
         flash(_("The provider has no UserInfo endpoint."), "error")
         return redirect(url_for("routes.tokens"))
 
-    responses = []
+    responses: list[requests.Response] = []
     try:
-        claims = auth_client_playground.oauth.default.userinfo(
+        claims = oauth_client().userinfo(
             token=bearer_token(), hooks=response_hooks(responses)
         )
     except InvalidUserInfoError as exc:

@@ -44,6 +44,12 @@ repos:
         args: [--verbose]
   - repo: local
     hooks:
+      - id: ty
+        name: ty
+        entry: uv run ty check
+        language: system
+        types: [python]
+        pass_filenames: false
       - id: pybabel-extract
         name: Extract translatable strings
         entry: bash -c 'uv run pybabel extract --mapping-file pyproject.toml --copyright-holder="Yaal Coop" -o src/auth_client_playground/translations/messages.pot src && git add src/auth_client_playground/translations/messages.pot'

@@ -1,6 +1,13 @@
+from __future__ import annotations
+
 import ipaddress
 import json
+from collections.abc import Callable
+from collections.abc import Iterable
+from collections.abc import Sequence
 from functools import cached_property
+from typing import Any
+from typing import ClassVar
 from urllib.parse import urlparse
 
 from babel import Locale
@@ -38,6 +45,7 @@ from wtforms.widgets import CheckboxInput
 from wtforms.widgets import ListWidget
 from wtforms.widgets import RadioInput
 from wtforms.widgets import html_params
+from wtforms_htmx import HtmxMeta
 
 import auth_client_playground
 from auth_client_playground.authorization import PKCE_METHODS
@@ -64,6 +72,7 @@ from auth_client_playground.client_key import publish_key
 from auth_client_playground.grants import JWT_BEARER
 from auth_client_playground.grants import advertised_grant_types
 from auth_client_playground.grants import grant_type_label
+from auth_client_playground.i18n import Text
 from auth_client_playground.jwt_bearer import DEFAULT_LIFETIME
 from auth_client_playground.jwt_bearer import FORM_CLAIMS
 from auth_client_playground.jwt_bearer import KEY_SOURCE
@@ -91,6 +100,9 @@ REGISTRABLE_GRANT_TYPES = (
 
 DEFAULT_REGISTERED_GRANT_TYPES = ["authorization_code", "refresh_token"]
 
+# The value and the label of the choices of a field.
+Choices = list[tuple[str, Text]]
+
 # The render_kw keys that field_wrapper reads, and that are not HTML attributes.
 WRAPPER_DEFAULTS = {"group_with": None, "hidden": False, "param": None}
 
@@ -111,10 +123,10 @@ class BaseForm(HtmxFlaskForm):
     protocol parameter it sets after its label.
     """
 
-    class Meta:
+    class Meta(HtmxMeta):
         htmx_inline_validation = False
 
-        def render_field(self, field, render_kw):
+        def render_field(self, field: Field, render_kw: dict[str, Any]) -> Markup:
             # WTForms gives the render_kw of a choices field to each of its
             # options, which are rendered without field_wrapper.
             if isinstance(field, SelectFieldBase._Option) and field.render_kw:
@@ -125,7 +137,10 @@ class BaseForm(HtmxFlaskForm):
                 }
             return super().render_field(field, render_kw)
 
-        def field_wrapper(self, field, render_kw):
+        # wtforms-htmx types field_wrapper as a writable attribute, not a method.
+        def field_wrapper(  # ty: ignore[incompatible-mutable-override]
+            self, field: Field, render_kw: dict[str, Any]
+        ) -> Markup:
             wrapper_kw = {
                 key: render_kw.pop(key, default)
                 for key, default in WRAPPER_DEFAULTS.items()
@@ -160,19 +175,19 @@ class BaseForm(HtmxFlaskForm):
             )
 
 
-def get_scopes_choices():
+def get_scopes_choices() -> list[tuple[str, str]]:
     """Return the supported scopes, then the registered scopes the server does not list."""
     scopes = server_metadata().get("scopes_supported", [])
     scopes = dict.fromkeys([*scopes, *client_scope().split()])
     return [(scope, scope) for scope in scopes]
 
 
-def get_scopes_default():
+def get_scopes_default() -> list[str]:
     """Return the scopes of the registered client, or else all the supported scopes."""
     return client_scope().split() or server_metadata().get("scopes_supported", [])
 
 
-def get_prompt_choices():
+def get_prompt_choices() -> Choices:
     """Get prompt choices for OAuth authorization."""
     return [
         ("", _("Default")),
@@ -184,9 +199,9 @@ def get_prompt_choices():
     ]
 
 
-def get_ui_locales_choices():
+def get_ui_locales_choices() -> list[tuple[str, Text | None]]:
     """Get UI locales choices from server metadata."""
-    choices = [("", _("Default"))]
+    choices: list[tuple[str, Text | None]] = [("", _("Default"))]
     if (
         g.server_config
         and g.server_config.metadata
@@ -223,7 +238,7 @@ class UserInfoForm(BaseForm):
     userinfo = SubmitField(_("Get user info"), render_kw={"class": "secondary"})
 
 
-def is_loopback_address(hostname):
+def is_loopback_address(hostname: str) -> bool:
     """Tell whether the hostname is a loopback IP address."""
     try:
         return ipaddress.ip_address(hostname).is_loopback
@@ -231,7 +246,7 @@ def is_loopback_address(hostname):
         return False
 
 
-def validate_issuer_url(form, field):
+def validate_issuer_url(form: BaseForm, field: Field) -> None:
     """Validate issuer URL with relaxed rules in debug/testing mode or for localhost."""
     url = field.data
 
@@ -272,14 +287,14 @@ class ServerConfigForm(BaseForm):
     discover = SubmitField(_("Continue"), render_kw={"class": "primary"})
 
 
-def advertised_label(label, advertised):
+def advertised_label(label: Text, advertised: bool) -> Text:
     """Mark the label of a value the server does not advertise."""
     if advertised:
         return label
     return _("{value} (not advertised)").format(value=label)
 
 
-def advertised_choices(values, advertised):
+def advertised_choices(values: Iterable[str], advertised: Sequence[str]) -> list[Any]:
     """Build the choices of values, labelling the ones the server does not advertise."""
     return [
         SelectChoice(value, advertised_label(value, value in advertised))
@@ -287,18 +302,18 @@ def advertised_choices(values, advertised):
     ]
 
 
-def auth_method_choices(methods):
+def auth_method_choices(methods: Iterable[str]) -> list[Any]:
     """Label the authentication methods the server does not advertise."""
     return advertised_choices(methods, advertised_methods(server_metadata()))
 
 
-def auth_method_default(methods):
+def auth_method_default(methods: Sequence[str]) -> str:
     """Return the first advertised method, or the first method."""
     advertised = advertised_methods(server_metadata())
     return next((method for method in methods if method in advertised), methods[0])
 
 
-def get_grant_type_choices():
+def get_grant_type_choices() -> list[Any]:
     """Label the grant types with their name and value, and mark the ones not advertised."""
     advertised = advertised_grant_types()
     return [
@@ -312,17 +327,17 @@ def get_grant_type_choices():
     ]
 
 
-def disable_for_public_client(form, source, target):
+def disable_for_public_client(form: BaseForm, source: Field, target: Field) -> None:
     """Disable the authentication method when the client is public."""
     target.render_kw = {**(target.render_kw or {}), "disabled": source.data == "public"}
 
 
-def show_field(field, shown):
+def show_field(field: Field, shown: bool) -> None:
     """Show or hide the field, with its label."""
     field.render_kw = {**(field.render_kw or {}), "hidden": not shown}
 
 
-def signing_alg_choices(algs):
+def signing_alg_choices(algs: list[str]) -> list[Any]:
     """Label the signing algorithms the server does not advertise."""
     advertised = advertised_signing_algs(server_metadata())
     if advertised is None:
@@ -330,7 +345,7 @@ def signing_alg_choices(algs):
     return advertised_choices(algs, advertised)
 
 
-def advertised_userinfo_algs():
+def advertised_userinfo_algs() -> list[str]:
     """Return the algorithms the server can sign the UserInfo response with."""
     algs = server_metadata().get("userinfo_signing_alg_values_supported") or []
     if isinstance(algs, str):
@@ -338,7 +353,7 @@ def advertised_userinfo_algs():
     return [alg for alg in algs if isinstance(alg, str) and alg != "none"]
 
 
-def userinfo_alg_choices():
+def userinfo_alg_choices() -> list[Any]:
     """Offer an unsigned UserInfo response, or one signed with an advertised algorithm."""
     return [
         SelectChoice("", _("JSON, not signed")),
@@ -349,7 +364,7 @@ def userinfo_alg_choices():
     ]
 
 
-def userinfo_alg_field(**kwargs):
+def userinfo_alg_field(**kwargs: Any) -> Any:
     """Return the field of the userinfo_signed_response_alg client setting."""
     return SelectField(
         _("UserInfo response:"),
@@ -361,19 +376,19 @@ def userinfo_alg_field(**kwargs):
     )
 
 
-def default_signing_alg(algs):
+def default_signing_alg(algs: list[str]) -> str:
     """Return the first advertised algorithm, or the first algorithm."""
     return preferred_algorithm(algs, advertised_signing_algs(server_metadata()))
 
 
-def generated_key_algorithms():
+def generated_key_algorithms() -> list[str]:
     """Return the algorithms a generated key can use."""
     if advertised_signing_algs(server_metadata()) is None:
         return list(DEFAULT_ALGORITHMS)
     return list(ALGORITHMS)
 
 
-def regenerate_key(form, source, target):
+def regenerate_key(form: ClientKeyMixin, source: Field, target: Field) -> None:
     """Replace the generated key with a new one."""
     pending_key(form.key_form_name, form.signing_alg.data, regenerate=True)
 
@@ -381,7 +396,7 @@ def regenerate_key(form, source, target):
 class ClientKeyPreviewWidget:
     """Render the public key of the client, as the provider needs it."""
 
-    def __call__(self, field, **kwargs):
+    def __call__(self, field: ClientKeyPreviewField, **kwargs: Any) -> Markup:
         kwargs.setdefault("id", field.id)
         form = field._form
         return Markup(
@@ -400,15 +415,19 @@ class ClientKeyPreviewField(Field):
 
     widget = ClientKeyPreviewWidget()
 
-    def __init__(self, label=None, registration=False, **kwargs):
+    def __init__(
+        self, label: Text | None = None, registration: bool = False, **kwargs: Any
+    ) -> None:
         super().__init__(label, **kwargs)
         self.registration = registration
 
-    def process_formdata(self, valuelist):
+    def process_formdata(self, valuelist: list[Any]) -> None:
         pass
 
 
-def client_key_fields(method_sources, id_prefix="", registration=False):
+def client_key_fields(
+    method_sources: list[str], id_prefix: str = "", registration: bool = False
+) -> tuple[Any, ...]:
     """Return the fields that choose the key of a private_key_jwt client."""
     source_sources = [*method_sources, "key_source"]
     preview_sources = [*source_sources, "private_key", "key_id", "signing_alg"]
@@ -473,13 +492,19 @@ class ClientKeyMixin:
     ``key_form_name`` its generated key is kept under.
     """
 
-    key_form_name = None
+    key_source: Field
+    private_key: Field
+    key_id: Field
+    signing_alg: Field
+    regenerate_key: Field
+    jwks_delivery: Field
+    key_form_name: ClassVar[str]
 
-    def uses_key(self):
+    def uses_key(self) -> bool:
         """Tell whether the client authenticates with a private key."""
         raise NotImplementedError
 
-    def setup_client_key(self):
+    def setup_client_key(self) -> None:
         """Show the fields the chosen key needs, and offer the algorithms of the key."""
         uses_key = self.uses_key()
         importing = self.key_source.data == "import"
@@ -500,7 +525,7 @@ class ClientKeyMixin:
             publish_key(data)
 
     @cached_property
-    def imported_key(self):
+    def imported_key(self) -> dict[str, Any] | None:
         """The imported key as a JWK dict, or ``None`` when it is not valid."""
         if not self.private_key.data:
             return None
@@ -509,7 +534,7 @@ class ClientKeyMixin:
         except InvalidKeyError:
             return None
 
-    def key_algorithms(self):
+    def key_algorithms(self) -> list[str]:
         """Return the algorithms the chosen key can use."""
         if self.key_source.data != "import":
             return generated_key_algorithms()
@@ -517,13 +542,13 @@ class ClientKeyMixin:
             return key_algorithms(data)
         return list(ALGORITHMS)
 
-    def client_key(self):
+    def client_key(self) -> dict[str, Any] | None:
         """Return the chosen key as a JWK dict, or ``None`` when there is none yet."""
         if self.key_source.data == "import":
             return self.imported_key
         return pending_key(self.key_form_name, self.signing_alg.data)
 
-    def key_details(self):
+    def key_details(self) -> dict[str, Any] | None:
         """Return what the provider needs to know about the key, or ``None``."""
         if not self.uses_key():
             return None
@@ -537,7 +562,7 @@ class ClientKeyMixin:
             "generated": self.key_source.data != "import",
         }
 
-    def validate_private_key(self, field):
+    def validate_private_key(self, field: Field) -> None:
         if not self.uses_key() or self.key_source.data != "import":
             return
         if not field.data:
@@ -591,17 +616,17 @@ class ClientConfigForm(ClientKeyMixin, BaseForm):
 
     key_form_name = "manual"
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         meta = {"htmx_endpoint": url_for("routes.manual_client")}
         super().__init__(*args, meta={**meta, **kwargs.pop("meta", {})}, **kwargs)
         show_field(self.client_secret, not self.uses_key())
         show_field(self.userinfo_signed_response_alg, bool(advertised_userinfo_algs()))
         self.setup_client_key()
 
-    def uses_key(self):
+    def uses_key(self) -> bool:
         return self.token_endpoint_auth_method.data == KEY_METHOD
 
-    def validate_client_secret(self, field):
+    def validate_client_secret(self, field: Field) -> None:
         method = self.token_endpoint_auth_method.data
         if method in SECRET_METHODS:
             if not field.data:
@@ -682,17 +707,17 @@ class DynamicRegistrationForm(ClientKeyMixin, BaseForm):
 
     key_form_name = "registration"
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         meta = {"htmx_endpoint": url_for("oauth.client_dynamic_registration")}
         super().__init__(*args, meta={**meta, **kwargs.pop("meta", {})}, **kwargs)
         show_field(self.jwks_delivery, self.uses_key())
         show_field(self.userinfo_signed_response_alg, bool(advertised_userinfo_algs()))
         self.setup_client_key()
 
-    def uses_key(self):
+    def uses_key(self) -> bool:
         return self.client_type.data != "public" and self.auth_method.data == KEY_METHOD
 
-    def validate_grant_types(self, field):
+    def validate_grant_types(self, field: Field) -> None:
         # InputRequired would put "required" on every checkbox,
         # so the browser would refuse any unchecked one.
         if not field.data:
@@ -723,7 +748,7 @@ class ChangeClientForm(BaseForm):
     change = SubmitField(_("Change client"), render_kw={"class": "secondary"})
 
 
-def get_pkce_choices():
+def get_pkce_choices() -> list[Any]:
     """Label the PKCE methods the server does not advertise."""
     advertised = server_metadata().get("code_challenge_methods_supported", [])
     return advertised_choices(PKCE_METHODS, advertised) + [
@@ -731,7 +756,7 @@ def get_pkce_choices():
     ]
 
 
-def get_response_mode_choices():
+def get_response_mode_choices() -> list[Any]:
     """Offer the default response mode, and label form_post when not advertised.
 
     Per OIDC Discovery §3, a server without response_modes_supported supports
@@ -747,7 +772,7 @@ def get_response_mode_choices():
     ]
 
 
-def get_pkce_default():
+def get_pkce_default() -> str:
     """Return the first advertised PKCE method.
 
     A public client uses S256 even when the server advertises nothing, per
@@ -766,10 +791,10 @@ def get_pkce_default():
 class PreviewWidget:
     """Render what the form builds, with ``template``."""
 
-    def __init__(self, template):
+    def __init__(self, template: str) -> None:
         self.template = template
 
-    def __call__(self, field, **kwargs):
+    def __call__(self, field: RequestPreviewField, **kwargs: Any) -> Markup:
         kwargs.setdefault("id", field.id)
         return Markup(
             render_template(
@@ -786,15 +811,20 @@ class RequestPreviewField(Field):
 
     widget = PreviewWidget("_request_preview.html")
 
-    def __init__(self, label=None, build=None, **kwargs):
+    def __init__(
+        self,
+        label: Text | None = None,
+        build: Callable[[Any], Any] | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(label, **kwargs)
         self.build = build
 
-    def process_formdata(self, valuelist):
+    def process_formdata(self, valuelist: list[Any]) -> None:
         pass
 
 
-def scopes_field(default=None):
+def scopes_field(default: Callable[[], list[str]] | None = None) -> Any:
     """Return a field to check the scopes the server supports."""
     return SelectMultipleField(
         _("Scopes:"),
@@ -819,12 +849,12 @@ class RequestParamsForm(BaseForm):
     The form validates its fields inline at ``endpoint``, where it is posted.
     """
 
-    endpoint = None
-    reserved_params = RESERVED_PARAMS
+    endpoint: ClassVar[str]
+    reserved_params: ClassVar[frozenset[str]] = RESERVED_PARAMS
     # Not kept when the form is shown again after a failed request.
-    secret_fields = ()
+    secret_fields: ClassVar[tuple[str, ...]] = ()
 
-    class Meta:
+    class Meta(HtmxMeta):
         htmx_inline_validation = True
 
     other_scopes = StringField(
@@ -838,11 +868,11 @@ class RequestParamsForm(BaseForm):
         render_kw={"placeholder": "resource=https://api.example.com"},
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         meta = {"htmx_endpoint": url_for(self.endpoint)}
         super().__init__(*args, meta={**meta, **kwargs.pop("meta", {})}, **kwargs)
 
-    def validate_extra_params(self, field):
+    def validate_extra_params(self, field: Field) -> None:
         _pairs, errors = parse_extra_params(field.data, self.reserved_params)
         if errors:
             raise ValidationError(
@@ -923,7 +953,7 @@ class AuthorizationParamsForm(RequestParamsForm):
     ).triggered_by("*")
     sign_in = ButtonField(_("Sign in"), render_kw={"class": "primary"})
 
-    def validate_claims(self, field):
+    def validate_claims(self, field: Field) -> None:
         if not field.data:
             return
 
@@ -979,11 +1009,11 @@ class ChoiceRadioInput(RadioInput):
 
     # WTForms 3.3.2 applies the render_kw of the choices to the options of a
     # select, but not to radio buttons.
-    def __call__(self, field, **kwargs):
+    def __call__(self, field: Field, **kwargs: Any) -> Markup:
         return super().__call__(field, **{**field.choice.render_kw, **kwargs})
 
 
-def assertion_source_choices():
+def assertion_source_choices() -> list[Any]:
     """Offer the sources of the assertion, and disable those the client lacks."""
     oauth_config = auth_client_playground.get_oauth_config(current_app)
     available = available_sources(oauth_config)
@@ -1015,22 +1045,22 @@ def assertion_source_choices():
     ]
 
 
-def assertion_source_default():
+def assertion_source_default() -> str:
     """Return the first source of the assertion the client can use."""
     return available_sources(auth_client_playground.get_oauth_config(current_app))[0]
 
 
-def signed_in_subject():
+def signed_in_subject() -> str:
     """Return the sub of the signed-in user, or an empty string."""
     return (session.get("user") or {}).get("sub", "")
 
 
-def configured_client_id():
+def configured_client_id() -> str:
     """Return the ID of the configured client, or an empty string."""
     return auth_client_playground.get_oauth_config(current_app).get("client_id", "")
 
 
-def audience_choices():
+def audience_choices() -> list[Any]:
     """Offer the issuer and the token endpoint as the audience."""
     metadata = server_metadata()
     return [
@@ -1112,7 +1142,7 @@ class JwtBearerForm(RequestParamsForm):
     ).triggered_by("*")
     request_tokens = ButtonField(_("Request tokens"), render_kw={"class": "primary"})
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         signing = self.signing()
         show_field(self.assertion, not signing)
@@ -1125,28 +1155,28 @@ class JwtBearerForm(RequestParamsForm):
         ):
             show_field(field, signing)
 
-    def signing(self):
+    def signing(self) -> bool:
         """Tell whether the playground signs the assertion."""
         return self.source.data != PASTED_SOURCE
 
-    def validate_source(self, field):
+    def validate_source(self, field: Field) -> None:
         oauth_config = auth_client_playground.get_oauth_config(current_app)
         if field.data not in available_sources(oauth_config):
             raise ValidationError(_("This client cannot sign the assertion this way."))
 
-    def validate_assertion(self, field):
+    def validate_assertion(self, field: Field) -> None:
         if not self.signing() and not pasted_assertion(self):
             raise ValidationError(_("Paste the assertion."))
 
-    def validate_subject(self, field):
+    def validate_subject(self, field: Field) -> None:
         if self.signing() and not field.data:
             raise ValidationError(_("Enter who the tokens are for."))
 
-    def validate_issuer(self, field):
+    def validate_issuer(self, field: Field) -> None:
         if self.signing() and not field.data:
             raise ValidationError(_("Enter who issues the assertion."))
 
-    def validate_lifetime(self, field):
+    def validate_lifetime(self, field: Field) -> None:
         if not self.signing():
             # Like Optional, forget that the hidden value is not a number.
             field.errors[:] = []
@@ -1154,7 +1184,7 @@ class JwtBearerForm(RequestParamsForm):
         if field.data is not None and field.data < 1:
             raise ValidationError(_("Enter a number of seconds, 1 or more."))
 
-    def validate_extra_claims(self, field):
+    def validate_extra_claims(self, field: Field) -> None:
         if not self.signing() or not field.data:
             return
 
@@ -1172,7 +1202,7 @@ class JwtBearerForm(RequestParamsForm):
 class LogoutParamsForm(BaseForm):
     """Form to customize RP-Initiated Logout parameters."""
 
-    class Meta:
+    class Meta(HtmxMeta):
         htmx_inline_validation = True
 
     id_token_hint = StringField(
@@ -1210,6 +1240,6 @@ class LogoutParamsForm(BaseForm):
         _("Log out at the provider"), render_kw={"class": "primary"}
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         meta = {"htmx_endpoint": url_for("oauth.logout")}
         super().__init__(*args, meta={**meta, **kwargs.pop("meta", {})}, **kwargs)

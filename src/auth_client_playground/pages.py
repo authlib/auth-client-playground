@@ -1,9 +1,12 @@
 """Pages rendered by several views."""
 
+from typing import Any
+
 from flask import current_app
 from flask import render_template
 from flask import session
 from flask import url_for
+from flask_wtf import FlaskForm
 from werkzeug.datastructures import MultiDict
 
 import auth_client_playground
@@ -19,6 +22,7 @@ from auth_client_playground.forms import UserInfoForm
 from auth_client_playground.grants import DEFAULT_GRANT_TYPES
 from auth_client_playground.grants import GRANT_GROUPS
 from auth_client_playground.grants import GRANTS
+from auth_client_playground.grants import Grant
 from auth_client_playground.grants import grant_types_listed
 from auth_client_playground.grants import registered_grant_types
 from auth_client_playground.grants import tokens_grant
@@ -30,7 +34,7 @@ REJECTED_RESPONSE = "rejected_response"
 # The session key of what the user entered in a grant form that did not give tokens.
 GRANT_FORM_DATA = "grant_form_data"
 
-GRANT_FORMS = {
+GRANT_FORMS: dict[str, type[FlaskForm]] = {
     "authorization_code": AuthorizationParamsForm,
     "client_credentials": ClientCredentialsForm,
     "password": PasswordForm,
@@ -38,7 +42,7 @@ GRANT_FORMS = {
 }
 
 
-def render_request_page():
+def render_request_page() -> str:
     """Render the grant types the client can use to obtain tokens."""
     return render_template(
         "request.html",
@@ -49,7 +53,7 @@ def render_request_page():
     )
 
 
-def render_grant_page(grant, grant_form=None):
+def render_grant_page(grant: Grant, grant_form: FlaskForm | None = None) -> str:
     """Render the form of a grant type, with what the user entered before, if any."""
     return render_template(
         "grant.html",
@@ -64,7 +68,7 @@ def render_grant_page(grant, grant_form=None):
     )
 
 
-def render_tokens_page(tab):
+def render_tokens_page(tab: str) -> str:
     """Render a tab of the tokens page: the current tokens, or the logout."""
     oauth_config = auth_client_playground.get_oauth_config(current_app)
     logout_params_form = LogoutParamsForm(
@@ -90,7 +94,9 @@ def render_tokens_page(tab):
     )
 
 
-def pop_failure(kinds, grant=None):
+def pop_failure(
+    kinds: tuple[str, ...], grant: str | None = None
+) -> dict[str, Any] | None:
     """Return the failure kept for the page that shows these kinds, and forget it.
 
     A failure of another kind, or of another grant type, stays for its own page.
@@ -101,13 +107,13 @@ def pop_failure(kinds, grant=None):
     return session.pop(REJECTED_RESPONSE)
 
 
-def is_public_client():
+def is_public_client() -> bool:
     """Tell whether the client has no credentials of its own."""
     oauth_config = auth_client_playground.get_oauth_config(current_app)
     return oauth_config.get("token_endpoint_auth_method") == PUBLIC_METHOD
 
 
-def grant_form_again(name):
+def grant_form_again(name: str) -> FlaskForm:
     """Return the form of the grant type, with what the user entered before, if any."""
     saved = session.pop(GRANT_FORM_DATA, None)
     if not saved or saved["grant"] != name:

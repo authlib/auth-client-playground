@@ -2,21 +2,40 @@
 
 import json
 from functools import lru_cache
+from typing import Any
+from typing import Literal
+from typing import TypeAlias
 
+from cachelib import BaseCache
 from flask import current_app
 from flask import session
 from flask import url_for
 from flask_babel import gettext as _
 from joserfc import jwk
 from joserfc.errors import JoseError
+from joserfc.jwk import ECKey
+from joserfc.jwk import OKPKey
+from joserfc.jwk import RSAKey
 
 KEY_TYPES = ("RSA", "EC", "OKP")
 
 # The key generated for the client being configured, before it is saved.
 PENDING_KEY = "pending_client_key"
 
+# A private key, as a JWK dict.
+JWKData: TypeAlias = dict[str, Any]
+
+# The joserfc keys the playground can sign with.
+PrivateKey: TypeAlias = RSAKey | ECKey | OKPKey
+
+KeySpec: TypeAlias = (
+    tuple[Literal["RSA"], int]
+    | tuple[Literal["EC"], Literal["P-256", "P-384", "P-521"]]
+    | tuple[Literal["OKP"], Literal["Ed25519"]]
+)
+
 # The key each algorithm needs, as the arguments of joserfc's generate_key.
-ALGORITHMS = {
+ALGORITHMS: dict[str, KeySpec] = {
     "RS256": ("RSA", 2048),
     "RS384": ("RSA", 2048),
     "RS512": ("RSA", 2048),
@@ -40,7 +59,7 @@ class InvalidKeyError(ValueError):
     """The text is not a private key the playground can use."""
 
 
-def key_algorithms(data):
+def key_algorithms(data: JWKData) -> list[str]:
     """Return the algorithms that can sign with the key.
 
     A JWK with an ``alg`` (RFC 7517 §4.4) only signs with that algorithm.
@@ -58,14 +77,13 @@ def key_algorithms(data):
     return [data["alg"]] if data["alg"] in algs else []
 
 
-def generate_key(alg):
+def generate_key(alg: str) -> JWKData:
     """Generate a private key for ``alg``, as a JWK dict whose kid is its thumbprint."""
-    key_type, size = ALGORITHMS[alg]
-    key = jwk.generate_key(key_type, size, private=True, auto_kid=True)
+    key = jwk.generate_key(*ALGORITHMS[alg], private=True, auto_kid=True)
     return key.as_dict(private=True)
 
 
-def import_private_key(text, kid=None):
+def import_private_key(text: str, kid: str | None = None) -> JWKData:
     """Import a private key, PEM or JWK, as a JWK dict.
 
     The kid is ``kid``, else the one of the JWK, else the key thumbprint
@@ -80,7 +98,7 @@ def import_private_key(text, kid=None):
     return data
 
 
-def check_private_key(text, kid=None):
+def check_private_key(text: str, kid: str | None = None) -> JWKData:
     """Import a private key the playground can sign with, as a JWK dict."""
     data = import_private_key(text, kid)
     if data.get("use", "sig") != "sig" or "sign" not in data.get("key_ops", ["sign"]):
@@ -96,7 +114,7 @@ def check_private_key(text, kid=None):
     raise InvalidKeyError(_("The playground cannot sign with this key."))
 
 
-def parse_key(text):
+def parse_key(text: str) -> PrivateKey:
     """Read a PEM or JWK key, trying each key type the playground supports."""
     if text.startswith("{"):
         try:
@@ -123,7 +141,7 @@ def parse_key(text):
     raise InvalidKeyError(_("This is not an RSA, EC or Ed25519 key in PEM format."))
 
 
-def load_key(data):
+def load_key(data: JWKData) -> PrivateKey:
     """Return the joserfc key of a JWK dict."""
     return load_jwk(json.dumps(data, sort_keys=True))
 
@@ -131,13 +149,13 @@ def load_key(data):
 # Importing a private RSA key takes tens of milliseconds, and the client key
 # is needed at each request.
 @lru_cache(maxsize=64)
-def load_jwk(text):
+def load_jwk(text: str) -> PrivateKey:
     """Return the joserfc key of a JWK in JSON."""
     data = json.loads(text)
     return jwk.import_key(data, data["kty"])
 
 
-def public_jwks(data):
+def public_jwks(data: JWKData) -> dict[str, list[JWKData]]:
     """Return the JWK set that publishes the public part of the key.
 
     It has an ``alg`` only when the private key has one: the provider may
@@ -151,17 +169,17 @@ def public_jwks(data):
     return {"keys": [public]}
 
 
-def key_id(data):
+def key_id(data: JWKData) -> str:
     """Return the identifier of the key in the jwks_uri: its thumbprint."""
     return load_key(data).thumbprint()
 
 
-def private_pem(data):
+def private_pem(data: JWKData) -> bytes:
     """Return the private key in PEM format."""
     return load_key(data).as_pem(private=True)
 
 
-def pending_key(form_name, alg, regenerate=False):
+def pending_key(form_name: str, alg: str, regenerate: bool = False) -> JWKData:
     """Return the key generated for the client that ``form_name`` configures.
 
     It stays in the session, so that the public key the user copies does
@@ -182,7 +200,7 @@ def pending_key(form_name, alg, regenerate=False):
     return data
 
 
-def preferred_algorithm(algs, advertised):
+def preferred_algorithm(algs: list[str], advertised: list[str] | None) -> str:
     """Return the first of ``algs`` the server advertises, or else the first one.
 
     The order is the one of ``algs``: the metadata does not tell which
@@ -191,17 +209,17 @@ def preferred_algorithm(algs, advertised):
     return next((alg for alg in algs if alg in (advertised or ())), algs[0])
 
 
-def jwks_uri(data):
+def jwks_uri(data: JWKData) -> str:
     """Return the address where the provider can download the public key."""
     return url_for("oauth.client_jwks", key_id=key_id(data), _external=True)
 
 
-def jwks_cache():
+def jwks_cache() -> BaseCache:
     """Return the cache shared by the requests, where the public keys are published."""
     return current_app.config["SESSION_CACHELIB"]
 
 
-def publish_key(data):
+def publish_key(data: JWKData) -> None:
     """Serve the public key at its jwks_uri, as long as the session lasts.
 
     The session is saved again each time it changes: so is the key.
@@ -210,17 +228,17 @@ def publish_key(data):
     jwks_cache().set(f"jwks:{key_id(data)}", public_jwks(data), timeout=int(lifetime))
 
 
-def unpublish_key(data):
+def unpublish_key(data: JWKData) -> None:
     """Stop serving the public key at its jwks_uri."""
     jwks_cache().delete(f"jwks:{key_id(data)}")
 
 
-def published_jwks(key_id):
+def published_jwks(key_id: str) -> dict[str, Any] | None:
     """Return the public keys served at the jwks_uri of ``key_id``, or ``None``."""
     return jwks_cache().get(f"jwks:{key_id}")
 
 
-def key_summary(data, alg):
+def key_summary(data: JWKData, alg: str) -> dict[str, str]:
     """Return what the provider needs to know about the key."""
     return {
         "description": describe_key(data),
@@ -231,9 +249,9 @@ def key_summary(data, alg):
     }
 
 
-def describe_key(data):
+def describe_key(data: JWKData) -> str:
     """Return a short description of the key, like "RSA 2048" or "EC P-256"."""
     key = load_key(data)
-    if key.key_type == "RSA":
+    if isinstance(key, RSAKey):
         return f"RSA {key.raw_value.key_size}"
     return f"{key.key_type} {data['crv']}"

@@ -1,7 +1,10 @@
+from typing import Any
+
+
 class ServerSpecs:
     """Detects which OAuth 2.0 and OpenID Connect specifications a server implements."""
 
-    def __init__(self, server_metadata: dict | None = None):
+    def __init__(self, server_metadata: dict[str, Any] | None = None) -> None:
         """Initialize ServerSpecs with server metadata."""
         self._metadata = server_metadata or {}
 

@@ -1,5 +1,7 @@
 """Build the RP-Initiated Logout request from the logout form."""
 
+from typing import Any
+
 from auth_client_playground.preview import GENERATED
 from auth_client_playground.preview import RequestPreview
 from auth_client_playground.session import server_metadata
@@ -13,12 +15,12 @@ LOGOUT_PARAMS = (
 )
 
 
-def logout_params(form):
+def logout_params(form: Any) -> dict[str, Any]:
     """Return the parameters of the form that have a value."""
     return {name: form[name].data for name in LOGOUT_PARAMS if form[name].data}
 
 
-def logout_preview(form):
+def logout_preview(form: Any) -> RequestPreview:
     """Return the logout request built from the form.
 
     The parameters come in the order of Authlib ``create_logout_url``, which

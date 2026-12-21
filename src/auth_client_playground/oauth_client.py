@@ -1,16 +1,23 @@
 """Authlib client classes used by the playground."""
 
+from collections.abc import Mapping
+from collections.abc import MutableMapping
+from typing import Any
+
 from authlib.common.encoding import to_bytes
 from authlib.common.urls import url_decode
 from authlib.integrations.flask_client import FlaskOAuth2App
 from authlib.integrations.flask_client import OAuth
 from authlib.integrations.requests_client import OAuth2Session
+from authlib.oauth2.rfc6749 import OAuth2Token
 from joserfc import jws
 from joserfc import jwt
 from joserfc.errors import InvalidKeyIdError
 from joserfc.errors import JoseError
 from joserfc.jwk import JWKRegistry
+from joserfc.jwk import Key
 from joserfc.jwk import KeySet
+from joserfc.jwk import KeySetSerialization
 from joserfc.jws import JWSRegistry
 
 
@@ -21,8 +28,14 @@ class TokenSession(OAuth2Session):
     """
 
     def _fetch_token(
-        self, url, body="", headers=None, auth=None, method="POST", **kwargs
-    ):
+        self,
+        url: str,
+        body: str = "",
+        headers: MutableMapping[str, str] | None = None,
+        auth: Any = None,
+        method: str = "POST",
+        **kwargs: Any,
+    ) -> OAuth2Token:
         if method.upper() != "POST":
             return super()._fetch_token(
                 url, body=body, headers=headers, auth=auth, method=method, **kwargs
@@ -36,7 +49,7 @@ class TokenSession(OAuth2Session):
         return self.parse_response_token(resp)
 
 
-def importable(key):
+def importable(key: dict[str, Any]) -> bool:
     """Tell whether joserfc can import a JWK."""
     try:
         JWKRegistry.import_key(key)
@@ -45,7 +58,7 @@ def importable(key):
     return True
 
 
-def only_signing_key(key_set, algorithm):
+def only_signing_key(key_set: KeySet, algorithm: str) -> Key:
     """Return the only key of ``key_set`` that can verify a JWS of ``algorithm``."""
     key_types = KeySet.algorithm_keys.get(algorithm) or []
     keys = [
@@ -63,7 +76,9 @@ def only_signing_key(key_set, algorithm):
 class PlaygroundOAuth2App(FlaskOAuth2App):
     client_cls = TokenSession
 
-    def _decode_jwt(self, value, metadata, algorithms):
+    def _decode_jwt(
+        self, value: str, metadata: Mapping[str, Any], algorithms: list[str] | None
+    ) -> jwt.Token:
         """Use the only key that fits the algorithm when the JWT has no kid.
 
         Per OIDC Core §10.1, a kid is only needed when several keys can be
@@ -84,7 +99,7 @@ class PlaygroundOAuth2App(FlaskOAuth2App):
             registry=registry,
         )
 
-    def fetch_jwk_set(self, force=False):
+    def fetch_jwk_set(self, force: bool = False) -> KeySetSerialization:
         """Drop the provider keys that joserfc cannot import.
 
         Per RFC 7517 §5, a client should ignore them. joserfc rejects the whole

@@ -5,7 +5,7 @@ from dotenv import load_dotenv  # pragma: no cover
 from auth_client_playground import create_app  # pragma: no cover
 
 
-def run():  # pragma: no cover
+def run() -> None:  # pragma: no cover
     """Run the Auth Client Playground application."""
     load_dotenv()
     app = create_app()

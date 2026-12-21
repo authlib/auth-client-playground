@@ -8,6 +8,7 @@ from flask import session
 from flask_babel import lazy_gettext as _
 
 import auth_client_playground
+from auth_client_playground.i18n import Text
 from auth_client_playground.session import server_metadata
 
 # Per RFC 8414 §2, when the server does not publish grant_types_supported.
@@ -16,17 +17,17 @@ DEFAULT_GRANT_TYPES = ["authorization_code", "implicit"]
 JWT_BEARER = JWTBearerGrant.GRANT_TYPE
 
 
-def grant_types_listed():
+def grant_types_listed() -> bool:
     """Tell whether the server metadata list the grant types it supports."""
     return "grant_types_supported" in server_metadata()
 
 
-def advertised_grant_types():
+def advertised_grant_types() -> list[str]:
     """Return the grant types the server advertises."""
     return server_metadata().get("grant_types_supported", DEFAULT_GRANT_TYPES)
 
 
-def registered_grant_types():
+def registered_grant_types() -> list[str] | None:
     """Return the grant types the provider registered for the client.
 
     They are only known for a client of the dynamic registration, and are
@@ -62,9 +63,9 @@ class Grant:
     """A grant type, and how it is presented."""
 
     value: str
-    label: str
+    label: Text
     group: str
-    description: str
+    description: Text
     references: tuple[tuple[str, str], ...]
     confidential_client: bool = False
     deprecated: bool = False
@@ -76,25 +77,25 @@ class Grant:
     short_name: str | None = None
 
     @property
-    def name(self):
+    def name(self) -> str:
         """Return the name of the grant type in the playground URLs."""
         return self.short_name or self.value
 
     @property
-    def advertised(self):
+    def advertised(self) -> bool:
         """Tell whether the server advertises this grant type."""
         return self.value in advertised_grant_types()
 
     @property
-    def registered(self):
+    def registered(self) -> bool:
         """Tell whether the client may use this grant type, as far as the playground knows."""
         grant_types = registered_grant_types()
         return grant_types is None or self.value in grant_types
 
     @property
-    def marks(self):
+    def marks(self) -> list[Text]:
         """Return the reasons to think twice before using this grant type."""
-        marks = []
+        marks: list[Text] = []
         if self.deprecated:
             marks.append(_("Deprecated"))
         if not self.advertised and grant_types_listed():
@@ -170,18 +171,18 @@ GRANTS = (
 GRANTS_BY_VALUE = {grant.value: grant for grant in GRANTS}
 GRANTS_BY_NAME = {grant.name: grant for grant in GRANTS}
 
-GRANT_TYPE_LABELS = {
+GRANT_TYPE_LABELS: dict[str, Text] = {
     **{grant.value: grant.label for grant in GRANTS},
     "refresh_token": _("Refresh token"),
 }
 
 
-def grant_type_label(value):
+def grant_type_label(value: str) -> Text:
     """Return the label of a grant type, or its value when the playground does not know it."""
     return GRANT_TYPE_LABELS.get(value, value)
 
 
-def tokens_grant():
+def tokens_grant() -> Grant:
     """Return the grant type that obtained the tokens, or else the default one."""
     grant = session.get("token_info", {}).get("grant")
     return GRANTS_BY_VALUE.get(grant, GRANTS[0])

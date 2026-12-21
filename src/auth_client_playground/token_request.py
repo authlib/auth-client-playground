@@ -1,10 +1,12 @@
 """Build the token requests the client sends without a user."""
 
 import json
+from typing import Any
 
 from authlib.oauth2.client import DEFAULT_HEADERS
 from authlib.oauth2.rfc7523.client import ASSERTION_TYPE
 from flask import current_app
+from flask_wtf import FlaskForm
 
 import auth_client_playground
 from auth_client_playground.authorization import parse_extra_params
@@ -20,6 +22,9 @@ from auth_client_playground.session import server_metadata
 # The methods that authenticate the client with a signed assertion.
 JWT_METHODS = ("client_secret_jwt", KEY_METHOD)
 
+# The name and the value of a header or of a parameter.
+Pairs = list[tuple[str, str]]
+
 # Parameters the playground sets itself in a token request.
 TOKEN_RESERVED_PARAMS = frozenset(
     {
@@ -33,13 +38,13 @@ TOKEN_RESERVED_PARAMS = frozenset(
 )
 
 
-def extra_token_params(form):
+def extra_token_params(form: FlaskForm) -> Pairs:
     """Return the extra parameters of the form, as a list of pairs."""
     pairs, _errors = parse_extra_params(form.extra_params.data, form.reserved_params)
     return pairs
 
 
-def client_auth_preview(method, client_id):
+def client_auth_preview(method: str | None, client_id: str) -> tuple[Pairs, Pairs]:
     """Return the headers and the body parameters that authenticate the client."""
     if method == "client_secret_basic":
         return [("Authorization", f"Basic {HIDDEN}")], []
@@ -53,7 +58,7 @@ def client_auth_preview(method, client_id):
     return [], [("client_id", client_id)]
 
 
-def signed_header(alg, kid=None):
+def signed_header(alg: str, kid: str | None = None) -> dict[str, str]:
     """Return the header of a JWT the playground signs.
 
     It is in the order joserfc writes it.
@@ -64,7 +69,9 @@ def signed_header(alg, kid=None):
     return header
 
 
-def client_assertion_preview(oauth_config, token_endpoint):
+def client_assertion_preview(
+    oauth_config: dict[str, Any], token_endpoint: str
+) -> dict[str, str] | None:
     """Return the header and the claims of the client assertion, or ``None``.
 
     They are the ones Authlib signs: the assertion lives for an hour.
@@ -94,7 +101,7 @@ def client_assertion_preview(oauth_config, token_endpoint):
     }
 
 
-def token_preview(form, grant_type, params):
+def token_preview(form: FlaskForm, grant_type: str, params: Pairs) -> RequestPreview:
     """Return the token request of ``grant_type`` built from the form.
 
     The parameters are in the order Authlib sends them.
@@ -118,17 +125,17 @@ def token_preview(form, grant_type, params):
     )
 
 
-def client_credentials_preview(form):
+def client_credentials_preview(form: FlaskForm) -> RequestPreview:
     """Return the client credentials token request built from the form."""
     return token_preview(form, "client_credentials", [])
 
 
-def password_preview(form):
+def password_preview(form: FlaskForm) -> RequestPreview:
     """Return the password token request built from the form.
 
     Like Authlib, it leaves out the empty credentials.
     """
-    params = []
+    params: Pairs = []
     if form.username.data:
         params.append(("username", form.username.data))
     if form.password.data:

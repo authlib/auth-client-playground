@@ -1,5 +1,7 @@
 """Client authentication methods at the token endpoint (RFC 7591 §2)."""
 
+from typing import Any
+
 SECRET_METHODS = ("client_secret_basic", "client_secret_post", "client_secret_jwt")
 KEY_METHOD = "private_key_jwt"
 PUBLIC_METHOD = "none"
@@ -7,14 +9,14 @@ CONFIDENTIAL_METHODS = (*SECRET_METHODS, KEY_METHOD)
 METHODS = (*CONFIDENTIAL_METHODS, PUBLIC_METHOD)
 
 
-def default_method(client_secret, client_key=None):
+def default_method(client_secret: str | None, client_key: str | None = None) -> str:
     """Return the method of a client that did not choose one."""
     if client_key:
         return KEY_METHOD
     return SECRET_METHODS[0] if client_secret else PUBLIC_METHOD
 
 
-def advertised_methods(metadata):
+def advertised_methods(metadata: dict[str, Any] | None) -> list[str]:
     """Return the methods the server advertises.
 
     Per RFC 8414 §2, the default is ``client_secret_basic``.
@@ -24,7 +26,7 @@ def advertised_methods(metadata):
     )
 
 
-def advertised_signing_algs(metadata):
+def advertised_signing_algs(metadata: dict[str, Any] | None) -> list[str] | None:
     """Return the algorithms the server advertises for the client assertions.
 
     ``None`` when the server advertises none.

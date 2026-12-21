@@ -58,6 +58,7 @@ dev = [
     "rust-just>=1.59.0",
     "pytest-xdist>=3.9.0",
     "sentry-sdk[flask]>=3.1.0",
+    "ty>=1.5.0",
 ]
 
 release = [
@@ -107,6 +108,7 @@ exclude_lines = [
     "if app.debug",
     "pass",
     "if TYPE_CHECKING",
+    "@overload",
 ]
 
 [tool.ruff.lint]
@@ -117,8 +119,10 @@ select = [
     "F", # pyflakes
     "I", # isort
     "UP", # pyupgrade
+    "ANN", # flake8-annotations
 ]
 ignore = [
+    "ANN401", # any-type
     "E501", # line-too-long
     "E722", # bare-except
     "D100", # public module
@@ -132,6 +136,11 @@ ignore = [
     "D203", # no-blank-line-before-class
     "D213", # multi-line-summary-second-line
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+"conformance/**" = ["ANN"]
+"hatch_build.py" = ["ANN"]
 
 [tool.ruff.lint.isort]
 force-single-line = true
@@ -208,9 +217,15 @@ method = "jinja2"
 pattern = "**/templates/**.html"
 trimmed = "true"
 
-[tool.mypy]
-warn_unused_ignores = true
-exclude = [
-  "tests/",
-  "conftest.py",
-]
+[tool.ty.src]
+include = ["src"]
+
+[tool.ty.rules]
+unused-ignore-comment = "error"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.analysis]
+# WTForms has no type hints: pallets-eco/wtforms#618
+replace-imports-with-any = ["wtforms", "wtforms.**"]

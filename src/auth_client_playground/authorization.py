@@ -1,5 +1,12 @@
 """Build the authorization request from the authorization form."""
 
+from __future__ import annotations
+
+from collections.abc import Collection
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
+from typing import Any
+
 from authlib.common.security import generate_token
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from flask import current_app
@@ -10,6 +17,10 @@ from auth_client_playground.preview import GENERATED
 from auth_client_playground.preview import RequestPreview
 from auth_client_playground.session import server_metadata
 from auth_client_playground.specs import ServerSpecs
+
+if TYPE_CHECKING:
+    from auth_client_playground.forms import AuthorizationParamsForm
+    from auth_client_playground.forms import RequestParamsForm
 
 PKCE_METHODS = ("S256", "plain")
 
@@ -46,7 +57,9 @@ RESERVED_PARAMS = frozenset(
 )
 
 
-def parse_extra_params(text, reserved=RESERVED_PARAMS):
+def parse_extra_params(
+    text: str | None, reserved: Collection[str] = RESERVED_PARAMS
+) -> tuple[list[tuple[str, str]], list[str]]:
     """Parse ``name=value`` lines into a list of pairs and a list of errors.
 
     A name can appear on several lines, as RFC 8707 ``resource`` does. The
@@ -74,19 +87,19 @@ def parse_extra_params(text, reserved=RESERVED_PARAMS):
     return pairs, errors
 
 
-def requested_scope(form):
+def requested_scope(form: RequestParamsForm) -> str:
     """Join the checked scopes and the other scopes, without duplicates."""
     scopes = list(form.scopes.data or [])
     scopes += (form.other_scopes.data or "").split()
     return " ".join(dict.fromkeys(scopes))
 
 
-def client_scope():
+def client_scope() -> str:
     """Return the scopes registered for the client, or an empty string."""
     return auth_client_playground.get_oauth_config(current_app).get("scope", "")
 
 
-def default_scope():
+def default_scope() -> str:
     """Return the default scopes that the server supports.
 
     All the default scopes are kept when the server does not publish its scopes.
@@ -102,12 +115,12 @@ def default_scope():
     return " ".join(scope for scope in DEFAULT_SCOPE.split() if scope in supported)
 
 
-def authorization_params(form):
+def authorization_params(form: AuthorizationParamsForm) -> dict[str, Any]:
     """Return the parameters the form adds to the authorization request.
 
     A name given on several extra parameter lines gets a list of values.
     """
-    params = {}
+    params: dict[str, Any] = {}
     if scope := requested_scope(form) or client_scope() or default_scope():
         params["scope"] = scope
 
@@ -126,7 +139,7 @@ def authorization_params(form):
         params["max_age"] = form.max_age.data
 
     pairs, _errors = parse_extra_params(form.extra_params.data)
-    extra = {}
+    extra: dict[str, list[str]] = {}
     for name, value in pairs:
         extra.setdefault(name, []).append(value)
     params.update(
@@ -138,7 +151,7 @@ def authorization_params(form):
     return params
 
 
-def pkce_params(method, code_verifier):
+def pkce_params(method: str, code_verifier: str) -> dict[str, str]:
     """Return the PKCE parameters of the authorization request (RFC 7636 §4.3)."""
     if method == "S256":
         challenge = create_s256_code_challenge(code_verifier)
@@ -148,18 +161,18 @@ def pkce_params(method, code_verifier):
     return {"code_challenge": challenge, "code_challenge_method": method}
 
 
-def new_code_verifier():
+def new_code_verifier() -> str:
     """Generate a code verifier (RFC 7636 §4.1)."""
     return generate_token(48)
 
 
-def authorization_preview(form):
+def authorization_preview(form: AuthorizationParamsForm) -> RequestPreview:
     """Return the authorization request built from the form."""
     params = list(preview_lines(preview_params(form)))
     return RequestPreview("GET", authorization_endpoint(), params)
 
 
-def preview_params(form):
+def preview_params(form: AuthorizationParamsForm) -> dict[str, Any]:
     """Return the parameters of the authorization request, in the sent order.
 
     The values generated when the request is sent are shown as placeholders.
@@ -182,12 +195,12 @@ def preview_params(form):
     return params
 
 
-def authorization_endpoint():
+def authorization_endpoint() -> str:
     """Return the authorization endpoint of the configured server."""
     return server_metadata().get("authorization_endpoint", "")
 
 
-def preview_lines(params):
+def preview_lines(params: dict[str, Any]) -> Iterator[tuple[str, str]]:
     """Flatten the parameters into name and value pairs, one per value."""
     for name, value in params.items():
         for item in value if isinstance(value, list) else [value]:
