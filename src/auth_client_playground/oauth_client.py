@@ -111,5 +111,5 @@ class PlaygroundOAuth2App(FlaskOAuth2App):
         return {**jwk_set, "keys": [key for key in jwk_set["keys"] if importable(key)]}
 
 
-class PlaygroundOAuth(OAuth):
+class PlaygroundOAuth(OAuth[PlaygroundOAuth2App]):
     oauth2_client_cls = PlaygroundOAuth2App
